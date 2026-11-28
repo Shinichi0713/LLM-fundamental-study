@@ -403,6 +403,30 @@ for j, c in enumerate(costs):
     print(f"  c={c:2d}: {RF[:, j].mean():.3f}  (フル比 {RF[:, j].mean()/RF[:, -1].mean():.2f})   [微調整前 {R0[:, j].mean():.3f}]")
 print("c=4 出力例:", repr(gensF[4][0][:200]))
 
+def diagnose(gens, tag):
+    ref_tok = np.array([len(tok(r, add_special_tokens=False)["input_ids"]) for r in refs])
+    print(f"[{tag}] 参照長(トークン)中央値 {np.median(ref_tok):.0f}")
+
+    def rep(t):                                  # 4-gram のうち重複している割合
+        w = t.split()
+        g = [tuple(w[i:i + 4]) for i in range(len(w) - 3)]
+        return 0.0 if not g else 1 - len(set(g)) / len(g)
+
+    for c in costs:
+        outs = gens[c]
+        lens = np.array([len(tok(t, add_special_tokens=False)["input_ids"]) for t in outs])
+        hit = (lens >= CFG["max_new_tokens"] - 8).mean()      # 上限付近まで出力した割合
+        rep_rate = np.mean([rep(t) for t in outs])
+        # 診断用: 参照語数の2倍で出力を打ち切って ROUGE-L を再計算
+        trunc = [" ".join(t.split()[:max(1, 2 * len(r.split()))]) for t, r in zip(outs, refs)]
+        r_raw = np.mean([scorer.score(r, t)["rougeL"].fmeasure for r, t in zip(refs, outs)])
+        r_tr  = np.mean([scorer.score(r, t)["rougeL"].fmeasure for r, t in zip(refs, trunc)])
+        print(f"  c={c:2d}: 出力長中央値 {np.median(lens):3.0f} / 上限到達 {hit*100:4.1f}% / "
+              f"4-gram重複 {rep_rate*100:4.1f}% / ROUGE-L {r_raw:.3f} → 打ち切り後 {r_tr:.3f}")
+
+diagnose(gens0, "no fine-tune")
+diagnose(gensF, "LoRA fine-tuned")
+
 import japanize_matplotlib
 resF = analyze_oracle(RF, "LoRA fine-tuned")
 rtF = analyze_router(RF, X, "LoRA fine-tuned")
