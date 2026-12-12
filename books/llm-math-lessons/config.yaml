@@ -1,8 +1,8 @@
 title: "LLMを支える数学入門 ― 仕組みを数式で理解する"
 summary: "大規模言語モデル（LLM）の中で実際に使われている数学を、ベクトル・確率・微分・Attention・RoPEまで順を追って解説します。数式の意味を直感と対応づけながら、「なぜLLMが動くのか」を土台から理解できることを目指す入門書です。"
 topics: ["llm", "math", "deeplearning", "transformer", "python"]
-published: false
-price: 0
+published: true
+price: 200
 toc_depth: 2
 chapters:
   - intro
