@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<!-- ローカルプレビュー専用。はてなブログへ貼り付ける場合は *_hatena.html を使ってください。 -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ロボット制御で応用される階層型制御アーキテクチャ</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef2f7; }
+  .page {
+    max-width: 900px;
+    margin: 40px auto;
+    padding: 48px 56px;
+    background: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 10px 35px rgba(15, 23, 42, .08);
+  }
+  .article-title {
+    margin: 0 0 28px;
+    padding: 0 0 18px;
+    border-bottom: 3px solid #1e3a8a;
+    color: #0f172a;
+    font-family: 'Helvetica Neue',Arial,'Hiragino Kaku Gothic ProN','Hiragino Sans','BIZ UDPGothic',Meiryo,sans-serif;
+    font-size: 28px;
+    line-height: 1.45;
+    font-weight: 700;
+    letter-spacing: .01em;
+  }
+  @media (max-width: 720px) {
+    .page { margin: 0; padding: 28px 18px; border-radius: 0; }
+    .article-title { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+<h1 class="article-title">ロボット制御で応用される階層型制御アーキテクチャ</h1>
+<!-- ============================================================
+     はてなブログ「HTML編集」モード用の記事本文
+     生成元: react.md
+     記事タイトルははてなブログ側のタイトル欄に設定してください
+     インタラクションが動かない場合は、末尾のスクリプト部分を
+     「デザイン > カスタマイズ > 記事下」へ移動してください
+     ============================================================ -->
+<div data-hatena-article="1" style="font-family:'Helvetica Neue',Arial,'Hiragino Kaku Gothic ProN','Hiragino Sans','BIZ UDPGothic',Meiryo,sans-serif;font-size:16px;line-height:1.9;color:#1f2937;letter-spacing:.01em;overflow-wrap:break-word;word-wrap:break-word;">
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">今日のAIエージェントは <code style="padding:2px 6px;border-radius:4px;background-color:#eef2ff;color:#3730a3;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:.88em;">思考 → 行動 → 観測</code> というループに基づいて動作を行っています。
+そして、このAIエージェントの動作の原点となった考えを報告した論文が <code style="padding:2px 6px;border-radius:4px;background-color:#eef2ff;color:#3730a3;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:.88em;">ReAct</code>と呼ばれるフレームワークを提案しています。</p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">本日は、このAIエージェントの原点となったフレームワークを報告した論文について解説していきます。</p>
+<div role="navigation" aria-label="目次" style="margin:0 0 32px;padding:18px 22px;border:1px solid #dbeafe;border-radius:10px;background-color:#f8fafc;font-size:14px;line-height:1.75;">
+<div style="margin:0 0 10px;padding-left:10px;border-left:4px solid #2563eb;font-size:15px;font-weight:700;color:#1e3a8a;letter-spacing:.04em;">目次</div>
+<ol style="margin:0;padding-left:1.4em;list-style:decimal;">
+<li style="margin:4px 0;"><a href="#sec-1" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">論文概要</a></li>
+<ul style="margin:4px 0 8px;padding-left:1.15em;list-style:circle;">
+<li style="margin:4px 0;"><a href="#sec-2" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">論文明細情報</a></li>
+<li style="margin:4px 0;"><a href="#sec-3" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">論文の概要（Abstract）</a></li>
+</ul>
+<li style="margin:4px 0;"><a href="#sec-4" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">研究背景</a></li>
+<li style="margin:4px 0;"><a href="#sec-5" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">提案内容</a></li>
+<ul style="margin:4px 0 8px;padding-left:1.15em;list-style:circle;">
+<li style="margin:4px 0;"><a href="#sec-6" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">ReActのコアアイデア：「考える」と「動く」を交互に行う</a></li>
+<li style="margin:4px 0;"><a href="#sec-7" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">具体的にどう動くのか？</a></li>
+<li style="margin:4px 0;"><a href="#sec-8" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">具体例で見るReAct</a></li>
+<li style="margin:4px 0;"><a href="#sec-9" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">プロンプト設計のポイント</a></li>
+<li style="margin:4px 0;"><a href="#sec-10" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">ReActが提案する新しいパラダイム</a></li>
+</ul>
+<li style="margin:4px 0;"><a href="#sec-11" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">論文の記事で出てきた Method の説明引用</a></li>
+<ul style="margin:4px 0 8px;padding-left:1.15em;list-style:circle;">
+<li style="margin:4px 0;"><a href="#sec-12" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">1. ReActプロンプトの作り方（実験設定）</a></li>
+<li style="margin:4px 0;"><a href="#sec-13" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">2. 思考（Thought）の5つの役割</a></li>
+<li style="margin:4px 0;"><a href="#sec-14" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">3. 比較対象のベースライン手法</a></li>
+<li style="margin:4px 0;"><a href="#sec-15" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">4. 実験結果（Table 1）</a></li>
+<li style="margin:4px 0;"><a href="#sec-16" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">5. 結果から読み取れる重要なポイント</a></li>
+<li style="margin:4px 0;"><a href="#sec-17" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">6. この実験から得られる結論</a></li>
+</ul>
+<li style="margin:4px 0;"><a href="#sec-18" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">実験</a></li>
+<ul style="margin:4px 0 8px;padding-left:1.15em;list-style:circle;">
+<li style="margin:4px 0;"><a href="#sec-19" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">実験全体の目的</a></li>
+<li style="margin:4px 0;"><a href="#sec-20" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">実験1：HotpotQA（質問応答）</a></li>
+<li style="margin:4px 0;"><a href="#sec-21" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">実験2：Fever（事実検証）</a></li>
+<li style="margin:4px 0;"><a href="#sec-22" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">実験3：ALFWorld（テキストベースの室内探索ゲーム）</a></li>
+<li style="margin:4px 0;"><a href="#sec-23" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">実験4：WebShop（オンラインショッピング環境）</a></li>
+<li style="margin:4px 0;"><a href="#sec-24" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">実験結果のまとめ</a></li>
+</ul>
+<li style="margin:4px 0;"><a href="#sec-25" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">総括</a></li>
+<ul style="margin:4px 0 8px;padding-left:1.15em;list-style:circle;">
+<li style="margin:4px 0;"><a href="#sec-26" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">1. ReActとは何か</a></li>
+<li style="margin:4px 0;"><a href="#sec-27" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">2. なぜ提案されたか</a></li>
+<li style="margin:4px 0;"><a href="#sec-28" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">3. どうやって実現するか</a></li>
+<li style="margin:4px 0;"><a href="#sec-29" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">4. 何が証明されたか</a></li>
+<li style="margin:4px 0;"><a href="#sec-30" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">5. なぜ重要か</a></li>
+</ul>
+<li style="margin:4px 0;"><a href="#sec-31" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">関連記事</a></li>
+</ol>
+</div>
+<h2 id="sec-1" style="margin:48px 0 22px;padding:12px 18px;border-radius:8px;background-color:#1e3a8a;background-image:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);color:#ffffff;font-size:22px;line-height:1.5;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 6px rgba(30,58,138,.18);scroll-margin-top:80px;">論文概要</h2>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">ReACT（Reasoning + Acting）に関する研究論文の明細情報を以下にまとめます。</p>
+<h3 id="sec-2" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">論文明細情報</h3>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">項目</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">内容</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">論文タイトル</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">ReAct: Synergizing Reasoning and Acting in Language Models</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">著者</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">Shunyu Yao, Jeffrey Zhao, Dian Yu, Nan Du, Izhak Shafran, Karthik Narasimhan, Yuan Cao</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">所属</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Princeton University（Shunyu Yao, Karthik Narasimhan）<br>Google Research, Brain team（Jeffrey Zhao, Dian Yu, Nan Du, Izhak Shafran, Yuan Cao）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">発表会議</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">ICLR 2023（top 5% paper に選出）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">arXiv</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><a href="https://arxiv.org/abs/2210.03629" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">arXiv:2210.03629</a></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">プロジェクトページ</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><a href="https://react-lm.github.io/" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">react-lm.github.io</a></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">GitHub</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><a href="https://github.com/ysymyth/ReAct" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ysymyth/ReAct</a></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">公開時期</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">2022年10月（arXiv初版）、2023年3月（ICLR採択後の更新版）</td></tr></tbody></table></div>
+<h3 id="sec-3" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">論文の概要（Abstract）</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">大規模言語モデル（LLM）は、言語理解や対話型意思決定などのタスクで高い性能を示していますが、推論（Chain-of-Thought promptingなど）と行動（action plan generationなど）の能力は、これまで別々に研究されてきました。本論文では、LLMに<strong style="font-weight:700;">推論の軌跡（reasoning traces）とタスク固有のアクションを交互に生成</strong>させることで、両者の相乗効果を生み出す手法 <strong style="font-weight:700;">ReAct</strong> を提案しています。</p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">推論はアクションプランの作成・追跡・更新や例外処理を助け、アクションは外部ソース（知識ベースや環境）から追加情報を取得して推論を補強します。HotpotQA（質問応答）、Fever（事実検証）、ALFWorld（テキストベースゲーム）、WebShop（Webナビゲーション）の4つのベンチマークで評価し、SoTAベースラインを上回る性能と、推論・行動を含まない手法よりも高い人間の解釈可能性と信頼性を示しました。<a href="https://react-lm.github.io/" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ReAct公式ページ</a></p>
+<h2 id="sec-4" style="margin:48px 0 22px;padding:12px 18px;border-radius:8px;background-color:#1e3a8a;background-image:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);color:#ffffff;font-size:22px;line-height:1.5;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 6px rgba(30,58,138,.18);scroll-margin-top:80px;">研究背景</h2>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">ReAct論文の研究背景について、論文のIntroductionセクションから整理して解説します。</p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">1. 人間の知能の特徴に着目</strong></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">論文は、<strong style="font-weight:700;">人間の知能の特徴</strong>として、タスク指向の行動と言語による推論（内言）をシームレスに組み合わせる能力があることを指摘しています。</p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">例えば、料理をする際：</p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">進捗を追跡する推論：「材料をすべて切ったから、次は鍋を温めるべきだ」</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">例外処理・計画調整：「塩がないから、醤油と胡椒で代用しよう」</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">外部情報の活用：「生地の作り方がわからない、ネットで調べよう」</li></ul>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">このように、<strong style="font-weight:700;">「推論」と「行動」の密接な相乗効果</strong>が、人間が未知の状況や情報不確実性の下でも、迅速な学習と堅牢な意思決定を可能にしていると論じています。<a href="https://arxiv.org/abs/2210.03629" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ReAct論文</a></p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">2. 従来のLLM研究の2つの流れとその限界</strong></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">論文が指摘する、従来のLLM研究には大きく2つの流れがあり、それぞれ限界がありました。</p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">(A) 推論のみの研究：Chain-of-Thought (CoT)</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">Wei et al. (2022) によるChain-of-Thought promptingにより、LLMは算術・常識推論・記号推論などで多段階の推論を行えることが示されました。</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">しかし問題点</strong>：推論は「静的なブラックボックス」であり、モデルは内部表現のみを使って思考を生成し、<strong style="font-weight:700;">外部世界に接地（grounding）されていません</strong>。</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">その結果、<strong style="font-weight:700;">事実のハルシネーション（虚偽情報の生成）や推論過程での誤りの連鎖（error propagation）</strong> が起こりやすい。</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">(B) 行動のみの研究：Action Generation</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">Ahn et al. (2022)、Nakano et al. (2021)、Yao et al. (2020)、Huang et al. (2022a) などが、事前学習済み言語モデルを対話環境での計画・行動に活用する研究を行いました。</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">多くの場合、観測をテキストに変換し、言語モデルがドメイン固有のアクションや計画を生成し、コントローラーが実行するという流れです。</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">しかし問題点</strong>：言語モデルを使って<strong style="font-weight:700;">高レベル目標について抽象的に推論したり、作業記憶を維持して行動を支えたりする</strong>仕組みが不足していました。</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">3. 研究ギャップ：推論と行動の統合が未開拓</strong></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">論文は、上記2つの流れが<strong style="font-weight:700;">別々に</strong>研究されてきたことを指摘し、以下の問いを投げかけます。</p>
+<blockquote style="margin:20px 0;padding:14px 18px;border-left:4px solid #94a3b8;border-radius:0 8px 8px 0;background-color:#f8fafc;color:#475569;font-size:14.5px;line-height:1.85;"><p style="margin:0;color:inherit;font-size:inherit;line-height:inherit;">「推論と行動を相乗的に組み合わせることで、どのような体系的な利点が得られるのか？」</p></blockquote>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">具体的には：</p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">推論だけでは、外部知識にアクセスできず、ハルシネーションが生じる</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">行動だけでは、複雑な状況の理解や計画の更新が困難</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">両者を統合すれば、推論が行動を導き、行動が推論を補強する相乗効果が生まれるはず</strong></li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">4. ReActが目指すもの</strong></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">この背景から、論文は <strong style="font-weight:700;">ReAct</strong> という新しいパラダイムを提案します。</p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">LLMに<strong style="font-weight:700;">言語による推論軌跡（reasoning traces）とタスク固有のアクションを交互に生成</strong>させる</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">推論が行動計画の作成・維持・調整を助ける（reason to act）</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">行動（外部環境との相互作用）が推論に追加情報を提供する（act to reason）</li></ul>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">この統合により、<strong style="font-weight:700;">解釈可能性・信頼性・診断可能性</strong>も向上し、人間がモデルの判断根拠を理解しやすくなるという利点も強調されています。<a href="https://arxiv.org/abs/2210.03629" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ReAct論文</a></p>
+<h2 id="sec-5" style="margin:48px 0 22px;padding:12px 18px;border-radius:8px;background-color:#1e3a8a;background-image:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);color:#ffffff;font-size:22px;line-height:1.5;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 6px rgba(30,58,138,.18);scroll-margin-top:80px;">提案内容</h2>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">ReActの提案内容について、論文の内容に基づいて分かりやすく解説します。</p>
+<h3 id="sec-6" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">ReActのコアアイデア：「考える」と「動く」を交互に行う</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">ReActの提案は非常にシンプルです。</p>
+<blockquote style="margin:20px 0;padding:14px 18px;border-left:4px solid #94a3b8;border-radius:0 8px 8px 0;background-color:#f8fafc;color:#475569;font-size:14.5px;line-height:1.85;"><p style="margin:0;color:inherit;font-size:inherit;line-height:inherit;"><strong style="font-weight:700;">LLMに「推論（Reasoning）」と「行動（Acting）」を交互に生成させよう</strong></p></blockquote>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">従来の手法では、LLMは「推論だけ」（Chain-of-Thought）か「行動だけ」（Action Generation）のどちらかを行うことが多かったのですが、ReActはこの2つを<strong style="font-weight:700;">一つの軌跡（trajectory）の中で組み合わせる</strong>ことを提案しています。<a href="https://arxiv.org/abs/2210.03629" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ReAct論文</a></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;"><img src="image/react/1796457817555.png" alt="1796457817555" style="max-width:100%;height:auto;border-radius:8px;" loading="lazy"></p>
+<h3 id="sec-7" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">具体的にどう動くのか？</h3>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">基本の繰り返しパターン</strong></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">ReActでは、以下の3つの要素が交互に繰り返されます。</p>
+<pre style="margin:18px 0 24px;padding:16px 18px;border-radius:8px;background-color:#0f172a;color:#e2e8f0;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;line-height:1.7;overflow-x:auto;-webkit-overflow-scrolling:touch;tab-size:4;"><code style="margin:0;padding:0;border:0;background:none;color:inherit;font-family:inherit;font-size:inherit;white-space:pre;">Thought（思考）→ Action（行動）→ Observation（観測）→ Thought → Action → ...
+</code></pre>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">要素</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">内容</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">誰が生成するか</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">Thought（思考）</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">今の状況を分析し、次に何をすべきか計画する</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">LLMが生成</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">Action（行動）</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">外部環境に対する具体的な操作</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">LLMが生成</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">Observation（観測）</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">行動の結果、環境から返ってくる情報</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">環境が返す</td></tr></tbody></table></div>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">思考の役割（Reason to Act）</strong></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">思考は外部環境には影響を与えませんが、以下の重要な役割を果たします。</p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">目標の分解</strong>：複雑なタスクを小さなステップに分ける</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">進捗管理</strong>：今どこまで達成したかを把握する</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">計画の更新</strong>：状況変化に応じてプランを修正する</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">例外処理</strong>：予期しない結果に対処する</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">重要情報の抽出</strong>：観測から本質的な情報を取り出す</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">行動の役割（Act to Reason）</strong></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">行動は推論を補強するための情報収集手段です。</p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">外部知識へのアクセス</strong>：Wikipedia APIなどを使って事実を確認する</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">環境との相互作用</strong>：テキストゲームやWebページから情報を得る</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">推論の接地</strong>：内部知識だけでなく、外部情報に基づいて推論する</li></ul>
+<h3 id="sec-8" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">具体例で見るReAct</h3>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">例1：質問応答（HotpotQA）</strong></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">質問：「コロラドオーロラ銃撃事件の犯人が勤めていた学校の守護聖人は？」</p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">【Chain-of-Thought（推論のみ）の場合】</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">モデルは内部知識だけで推論を進める</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">途中で間違った事実を「思い出して」しまい、<strong style="font-weight:700;">ハルシネーション</strong>が発生</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">外部情報で訂正できないので、誤りが連鎖する</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">【ReActの場合】</strong></p>
+<pre style="margin:18px 0 24px;padding:16px 18px;border-radius:8px;background-color:#0f172a;color:#e2e8f0;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;line-height:1.7;overflow-x:auto;-webkit-overflow-scrolling:touch;tab-size:4;"><code style="margin:0;padding:0;border:0;background:none;color:inherit;font-family:inherit;font-size:inherit;white-space:pre;">Thought 1: コロラドオーロラ銃撃事件の犯人について調べる必要がある。
+Action 1: Search[コロラドオーロラ銃撃事件 犯人]
+Observation 1: 犯人はJames Holmesで、センターサンクスチュアリで勤務していた。
+
+Thought 2: James Holmesが勤めていた学校はセンターサンクスチュアリだ。
+           この学校の守護聖人を調べよう。
+Action 2: Search[Center for Sanctuary 守護聖人]
+Observation 2: センターサンクスチュアリの守護聖人はSt. Thomas Aquinasです。
+
+Thought 3: 答えはSt. Thomas Aquinasだ。
+Action 3: Finish[St. Thomas Aquinas]
+</code></pre>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">推論の各ステップで<strong style="font-weight:700;">外部情報を確認</strong>できるので、ハルシネーションを防げる</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">思考が行動を導き、行動の結果が次の思考を補強する</li></ul>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;"><a href="https://react-lm.github.io/" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ReAct公式ページ</a></p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">例2：意思決定タスク（ALFWorld：テキストベースの室内探索ゲーム）</strong></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">目標：「机の上にペンを置く」</p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">【Act-only（行動のみ）の場合】</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">モデルは観測を見て行動を選ぶが、<strong style="font-weight:700;">長期的な計画が立てられない</strong></li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">同じ場所を行ったり来たりしたり、必要な情報を無視したりする</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">例：sinkbasinにペンがないのに、何度も同じ場所を探してしまう</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">【ReActの場合】</strong></p>
+<pre style="margin:18px 0 24px;padding:16px 18px;border-radius:8px;background-color:#0f172a;color:#e2e8f0;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;line-height:1.7;overflow-x:auto;-webkit-overflow-scrolling:touch;tab-size:4;"><code style="margin:0;padding:0;border:0;background:none;color:inherit;font-family:inherit;font-size:inherit;white-space:pre;">Thought 1: 目標は机の上にペンを置くことだ。まずペンを見つける必要がある。
+Action 1: 引き出し1を開ける
+Observation 1: 引き出し1にはペンがない
+
+Thought 2: 引き出し1にはなかった。次に引き出し2を調べよう。
+Action 2: 引き出し2を開ける
+Observation 2: ペンを見つけた
+
+Thought 3: ペンを見つけた。次に机に向かって置く必要がある。
+Action 3: 机に向かう
+...
+</code></pre>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">思考が<strong style="font-weight:700;">計画を維持・更新</strong>するので、一貫した行動が可能</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">ただし、思考は<strong style="font-weight:700;">必要な場面にだけ現れる</strong>（sparser reasoning）</li></ul>
+<h3 id="sec-9" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">プロンプト設計のポイント</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">ReActは<strong style="font-weight:700;">few-shot prompting</strong>で実現されます。</p>
+<ol style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">人間が書いた軌跡を例として提供</strong>：思考・行動・観測の組み合わせを数例（1〜6例程度）プロンプトに含める</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">LLMが同じパターンで生成</strong>：与えられた例に従い、新しいタスクでも同じ形式で思考と行動を交互に生成する</li></ol>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">論文では、タスクの性質によって思考の頻度を調整しています。</p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">推論が重要なタスク</strong>（QA、事実検証）：思考と行動を<strong style="font-weight:700;">交互に</strong>生成</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">行動が多いタスク</strong>（ゲーム、Webナビゲーション）：思考は<strong style="font-weight:700;">必要な場面にだけ</strong>出現（LLMが判断）</li></ul>
+<h3 id="sec-10" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">ReActが提案する新しいパラダイム</h3>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">従来の手法</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">ReAct</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">推論だけ（CoT）</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">推論＋行動の統合</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">行動だけ（Act-only）</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">思考による計画・管理を追加</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">静的な推論</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">外部環境と相互作用しながら動的に推論</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">ブラックボックス</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">思考軌跡が見えるので解釈可能性が高い</td></tr></tbody></table></div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">ReActの本質は、<strong style="font-weight:700;">「推論が行動を導き、行動が推論を補強する」</strong> という相乗効果を、LLMの言語生成能力を使って実現した点にあります。<a href="https://arxiv.org/abs/2210.03629" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ReAct論文</a></p>
+<h2 id="sec-11" style="margin:48px 0 22px;padding:12px 18px;border-radius:8px;background-color:#1e3a8a;background-image:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);color:#ffffff;font-size:22px;line-height:1.5;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 6px rgba(30,58,138,.18);scroll-margin-top:80px;">論文の記事で出てきた <code style="padding:2px 6px;border-radius:4px;background-color:#eef2ff;color:#3730a3;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:.88em;">Method</code> の説明引用</h2>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">このセクションでは、HotpotQA（質問応答）とFever（事実検証）におけるReActの実験方法と結果について、論文の内容に基づいて解説します。</p>
+<h3 id="sec-12" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">1. ReActプロンプトの作り方（実験設定）</h3>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">few-shot exemplarsの作成</strong></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">論文では、以下の手順でReActのプロンプトを作成しています。</p>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">タスク</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">使用した例の数</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">備考</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">HotpotQA</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">6例</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">訓練セットからランダムに選択</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">Fever</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">3例</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">訓練セットからランダムに選択</td></tr></tbody></table></div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">これらの例に対して、<strong style="font-weight:700;">人間が手動で「ReAct形式の軌跡（trajectory）」を作成</strong>します。つまり、各例について「思考→行動→観測→思考→...」という一連のステップを人間が書き下し、それをプロンプトに含めることで、LLM（PaLM-540B）に同じ形式で生成させます。</p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">※論文では「例を増やしても性能は向上しない」と報告しています。</p>
+<h3 id="sec-13" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">2. 思考（Thought）の5つの役割</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">ReActの思考は自由形式（free-form）で、以下のような多様な目的で使われます。</p>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">思考の種類</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">具体例</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">役割</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">① 質問の分解</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">「xを検索して、yを見つけて、次にzを見つける必要がある」</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">複雑な質問を小ステップに分ける</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">② 観測からの情報抽出</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">「xは1844年に始まった」「この段落はxについて述べていない」</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">Wikipediaの検索結果から重要情報を取り出す</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">③ 常識・算術推論</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">「xはyではないから、zでなければならない」「1844 &lt; 1989」</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">抽出した情報を論理的に処理する</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">④ 検索の再構築</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">「xを検索するか、代わりにyを調べてみよう」</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">うまくいかない時に別の検索戦略に切り替える</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">⑤ 最終回答の統合</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">「...だから答えはxだ」</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">これまでの情報をまとめて結論を出す</td></tr></tbody></table></div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">このように、思考は<strong style="font-weight:700;">単なる「考え」ではなく、タスク遂行を支える実用的なツール</strong>として機能しています。</p>
+<h3 id="sec-14" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">3. 比較対象のベースライン手法</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">論文では、ReActの効果を検証するために、以下のベースラインを構築しています。</p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">(a) Standard prompting</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">ReActの軌跡から<strong style="font-weight:700;">思考・行動・観測すべてを削除</strong></li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">質問と答えだけを示す、最もシンプルなプロンプト</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">(b) Chain-of-Thought (CoT)</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">ReActの軌跡から<strong style="font-weight:700;">行動と観測を削除</strong></li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">「思考だけ」を残した、推論のみのベースライン</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">Wei et al. (2022) の手法に相当</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">(c) CoT-SC（Self-Consistency）</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">CoTを<strong style="font-weight:700;">21回サンプリング</strong>（decoding temperature = 0.7）</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">21個の回答のうち<strong style="font-weight:700;">多数決</strong>で最終回答を決定</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">Wang et al. (2022a; 2022b) の手法。CoTより一貫して性能向上</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">(d) Act-only（行動のみ）</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">ReActの軌跡から<strong style="font-weight:700;">思考を削除</strong></li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">行動と観測だけを残したベースライン</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">WebGPT（Nakano et al., 2021）のような、インターネットと対話して回答する方式に似ている</li></ul>
+<h3 id="sec-15" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">4. 実験結果（Table 1）</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">PaLM-540Bを使ったプロンプトの結果を以下にまとめます。</p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">HotpotQA（EM = Exact Match、正確な一致率）</strong></p>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">手法</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">EM（%）</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Standard</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">28.7</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">CoT</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">29.4</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">CoT-SC</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">33.4</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">Act</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">25.7</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">ReAct</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">27.4</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">CoT-SC → ReAct</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">34.2</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">ReAct → CoT-SC</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">35.1</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">教師ありSoTA</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">67.5</td></tr></tbody></table></div>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">Fever（Acc = Accuracy、正解率）</strong></p>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">手法</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">Acc（%）</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Standard</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">57.1</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">CoT</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">56.3</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">CoT-SC</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">60.4</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">Act</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">58.9</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">ReAct</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">60.9</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">CoT-SC → ReAct</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">64.6</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">ReAct → CoT-SC</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">62.0</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">教師ありSoTA</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">89.5</td></tr></tbody></table></div>
+<h3 id="sec-16" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">5. 結果から読み取れる重要なポイント</h3>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">ポイント①：ReAct単体 vs CoT</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">HotpotQA</strong>：ReAct（27.4%）はCoT（29.4%）よりやや低い</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">Fever</strong>：ReAct（60.9%）はCoT（56.3%）より高い</li></ul>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">一見するとReActがCoTに劣る場面もありますが、これには理由があります。</p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">ポイント②：Act-onlyは性能が低い</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">HotpotQAでAct-onlyは25.7%と、最も低い性能</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">行動だけでは、複雑な推論ができない</strong>ことが示されています</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">ポイント③：ReAct + CoT-SCの組み合わせが最強</strong></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">論文の重要な発見は、<strong style="font-weight:700;">ReActとCoT-SCを組み合わせる</strong>ことです。</p>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">組み合わせ方</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">HotpotQA</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">Fever</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">CoT-SC → ReAct</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">34.2%</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">64.6%</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">ReAct → CoT-SC</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">35.1%</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">62.0%</td></tr></tbody></table></div>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">CoT-SC → ReAct</strong>：まずCoT-SCで回答を得て、それをReActで検証・補強</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">ReAct → CoT-SC</strong>：まずReActで情報収集・推論を行い、最終回答をCoT-SCで決定</li></ul>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">どちらの組み合わせも、単体のCoT-SC（33.4%, 60.4%）を上回っています。</p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">ポイント④：Figure 2の示唆</strong></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">Figure 2は、<strong style="font-weight:700;">CoT-SCのサンプル数（試行回数）を増やした時の性能変化</strong>を示しています。</p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">CoT-SCの試行回数（1〜20回程度）を増やすと、性能は向上するが頭打ちになる</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">ReAct → CoT-SC や CoT-SC → ReActは、単体のCoT-SCより一貫して高い性能</strong>を示す</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">つまり、<strong style="font-weight:700;">外部情報にアクセスするReActの「接地性」が、内部推論のみのCoT-SCを補強</strong>している</li></ul>
+<h3 id="sec-17" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">6. この実験から得られる結論</h3>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">教訓</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">内容</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">推論だけでは不十分</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">CoTはハルシネーションや誤りの連鎖に弱い</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">行動だけでも不十分</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">Act-onlyは複雑な推論ができず、性能が低い</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">ReActの価値は「統合」</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">推論と行動を組み合わせることで、両者の弱点を補い合う</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">CoTとReActは補完関係</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">内部知識（CoT）と外部情報（ReAct）を組み合わせると最も強い</td></tr></tbody></table></div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">特に重要なのは、ReActが<strong style="font-weight:700;">単体でCoTを上回るとは限らないが、CoTと組み合わせることで相乗効果が生まれる</strong>という点です。これは、LLMの「内部知識」と「外部知識の取得」を使い分けることの重要性を示しています。<a href="https://arxiv.org/abs/2210.03629" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ReAct論文</a></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;"><img src="image/react/1796458939472.png" alt="1796458939472" style="max-width:100%;height:auto;border-radius:8px;" loading="lazy"></p>
+<h2 id="sec-18" style="margin:48px 0 22px;padding:12px 18px;border-radius:8px;background-color:#1e3a8a;background-image:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);color:#ffffff;font-size:22px;line-height:1.5;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 6px rgba(30,58,138,.18);scroll-margin-top:80px;">実験</h2>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">ReAct論文で行われた実験について、4つのベンチマークごとに<strong style="font-weight:700;">実験目的・条件・内容・結果</strong>を整理して解説します。</p>
+<h3 id="sec-19" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">実験全体の目的</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">論文の実験には以下の3つの目的があります。</p>
+<ol style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">推論タスク</strong>（HotpotQA、Fever）で、ReActがChain-of-Thought（CoT）と比較して、<strong style="font-weight:700;">ハルシネーションと誤りの連鎖を軽減できるか</strong>を検証する</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">意思決定タスク</strong>（ALFWorld、WebShop）で、ReActが<strong style="font-weight:700;">行動のみの手法や、模倣学習・強化学習ベースの手法を上回るか</strong>を検証する</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">推論と行動の統合</strong>が、単体の推論や単体の行動よりも<strong style="font-weight:700;">相乗的に優れているか</strong>を系統的に示す</li></ol>
+<h3 id="sec-20" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">実験1：HotpotQA（質問応答）</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">実験目的</strong>
+多段階の推論を必要とする質問応答において、<strong style="font-weight:700;">外部知識（Wikipedia API）にアクセスしながら推論を行うReAct</strong>が、内部知識だけで推論するCoTや行動だけのAct-onlyよりも優れているかを検証する。</p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">実験条件</strong></p>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">項目</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">内容</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">モデル</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">PaLM-540B（凍結、プロンプトのみ）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">データセット</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">HotpotQA（開発セットから500例をランダム抽出）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">評価指標</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">EM（Exact Match、正確な一致率）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">few-shot例</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">6例（訓練セットからランダム選択、人間がReAct形式で作成）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">外部環境</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Wikipedia API（検索・ページ参照が可能）</td></tr></tbody></table></div>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">実験内容</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">ReAct形式のプロンプトで、思考と行動を交互に生成させる</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">ベースラインとしてStandard、CoT、CoT-SC、Act-onlyと比較</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">さらに、CoT-SCとReActの<strong style="font-weight:700;">組み合わせパターン</strong>（CoT-SC→ReAct、ReAct→CoT-SC）も検証</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">結果</strong></p>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">手法</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">EM（%）</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Standard</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">28.7</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">CoT</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">29.4</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">CoT-SC</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">33.4</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">Act-only</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">25.7</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">ReAct</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">27.4</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">CoT-SC → ReAct</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">34.2</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">ReAct → CoT-SC</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">35.1</strong></td></tr></tbody></table></div>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">ReAct単体はCoTにやや劣るが、<strong style="font-weight:700;">CoT-SCと組み合わせると最も高い性能</strong>（35.1%）を達成</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">Act-onlyは最も低く、<strong style="font-weight:700;">行動だけでは複雑な推論ができない</strong>ことが示された</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">内部知識（CoT-SC）と外部情報（ReAct）を組み合わせる相乗効果が確認された</li></ul>
+<h3 id="sec-21" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">実験2：Fever（事実検証）</h3>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">実験目的</strong></p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">与えられた主張が事実かどうかを検証するタスクで、<strong style="font-weight:700;">Wikipedia APIを通じて外部証拠を収集しながら推論するReAct</strong>の有効性を検証する。</p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">実験条件</strong></p>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">項目</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">内容</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">モデル</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">PaLM-540B（凍結、プロンプトのみ）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">データセット</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">Fever（開発セットから500例をランダム抽出）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">評価指標</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Accuracy（正解率）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">few-shot例</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">3例（訓練セットからランダム選択、人間がReAct形式で作成）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">外部環境</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Wikipedia API</td></tr></tbody></table></div>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">実験内容</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">HotpotQAと同様に、思考と行動を交互に生成させる</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">主張の真偽を判断するために、関連するWikipedia記事を検索・確認する過程をReAct形式で実行</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">結果</strong></p>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">手法</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">Acc（%）</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Standard</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">57.1</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">CoT</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">56.3</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">CoT-SC</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">60.4</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">Act-only</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">58.9</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">ReAct</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">60.9</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">CoT-SC → ReAct</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">64.6</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">ReAct → CoT-SC</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">62.0</td></tr></tbody></table></div>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">ReAct（60.9%）はCoT（56.3%）を上回り、<strong style="font-weight:700;">外部証拠の収集が事実検証に有効</strong>であることを示した</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">CoT-SC→ReAct（64.6%）が最も高い性能を達成</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">教師ありSoTA（89.5%）には及ばないが、<strong style="font-weight:700;">few-shotプロンプトのみでこの性能は大きな成果</strong></li></ul>
+<h3 id="sec-22" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">実験3：ALFWorld（テキストベースの室内探索ゲーム）</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">実験目的</strong>
+<strong style="font-weight:700;">対話型の意思決定環境</strong>において、ReActが行動のみの手法や、大量のデータで訓練された模倣学習・強化学習手法を上回るかを検証する。</p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">実験条件</strong></p>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">項目</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">内容</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">モデル</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">PaLM-540B（凍結、プロンプトのみ）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">データセット</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">ALFWorld（134のテストタスク、6種類のタスクタイプ）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">評価指標</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Success Rate（成功率、%）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">few-shot例</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">2例（人間が作成したReAct形式の軌跡）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">外部環境</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">テキストベースの室内環境（部屋の移動、物体の操作など）</td></tr></tbody></table></div>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">実験内容</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">目標（例：「机の上にペンを置く」）を達成するために、部屋を移動し物体を操作する</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">ReActでは<strong style="font-weight:700;">思考を「疎に」配置</strong>：行動の数が多いため、LLMが必要な時だけ思考を生成する</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">BUTLER（模倣学習+強化学習、10³〜10⁵の訓練データ使用）と比較</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">結果（タスクタイプ別）</strong></p>
+<div style="margin:0 0 6px;font-size:12px;line-height:1.5;color:#94a3b8;text-align:right;">※ 横にスクロールできます</div><div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:12.5px;line-height:1.65;min-width:576px;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">手法</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">Pick</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">Clean</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">Heat</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">Cool</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">Look</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">Pick2</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;"><strong style="font-weight:700;">All</strong></th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Act-only (best of 6)</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">88</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">42</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">74</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">67</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">72</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">41</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">45</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">ReAct (avg)</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">65</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">39</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">83</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">76</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">55</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">24</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">57</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">ReAct (best of 6)</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">92</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">58</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">96</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">86</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">78</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">41</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">71</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">BUTLER (best of 8)</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">46</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">39</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">74</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">100</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">22</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">24</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">37</td></tr></tbody></table></div>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">ReAct（avg 57%）がBUTLER（37%）を大きく上回る</strong></li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">絶対値で<strong style="font-weight:700;">34%の改善</strong>（論文のAbstractで強調されている成果）</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">特に「Clean」「Look」「Pick2」などの複雑なタスクで、思考による計画・進捗管理が有効</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">1〜2例のプロンプトのみ</strong>で、10³〜10⁵の訓練データを使った学習ベース手法を超えるという衝撃的な結果</li></ul>
+<h3 id="sec-23" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">実験4：WebShop（オンラインショッピング環境）</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">実験目的</strong>
+<strong style="font-weight:700;">ノイズの多い現実世界のテキスト環境</strong>において、ReActが実用的なWebナビゲーションタスクで有効かを検証する。</p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">実験条件</strong></p>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">項目</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">内容</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">モデル</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">PaLM-540B（凍結、プロンプトのみ）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">データセット</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">WebShop（118万の実世界商品、12,000の人間指示から500のテスト指示）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">評価指標</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Score（希望属性のカバレッジ平均）、SR（Success Rate、すべての要件を満たした割合）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">few-shot例</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">1例</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">外部環境</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">ショッピングWebサイト（検索、商品選択、オプション選択、購入）</td></tr></tbody></table></div>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">実験内容</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">ユーザーの指示（例：「引き出し付きのナイトテーブル。ニッケル仕上げで、140ドル以下」）に基づいて商品を購入する</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">検索、商品ページの閲覧、オプション選択、購入という一連のWeb操作を実行</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">IL（模倣学習、1,012の人間注釈軌跡で訓練）とIL+RL（追加で10,587の訓練指示で強化学習）と比較</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">結果</strong></p>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">手法</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">Score</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">SR（%）</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">IL</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">59.9</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">29.1</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">IL + RL</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">62.4</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">28.7</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Act-only</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">62.3</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">30.1</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">ReAct</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">66.6</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">40.0</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Human expert</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">82.1</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">59.6</td></tr></tbody></table></div>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">ReAct（SR 40.0%）がIL+RL（28.7%）を10%以上上回る</strong></li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">1-shotプロンプトのみで、<strong style="font-weight:700;">10,587の訓練データで強化学習したモデルを超える</strong></li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">ただし、人間の専門家（59.6%）にはまだ大きな差があり、改善の余地が残っている</li></ul>
+<h3 id="sec-24" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">実験結果のまとめ</h3>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">ベンチマーク</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">タスクタイプ</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">ReActの主な成果</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">HotpotQA</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">推論 + 外部知識</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">CoT-SCと組み合わせると最強。外部情報でハルシネーションを抑制</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">Fever</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">事実検証</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">CoTを上回り、外部証拠収集が有効</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">ALFWorld</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">対話型意思決定</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">学習ベース手法を34%上回る。思考による計画管理が鍵</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">WebShop</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">現実世界Web操作</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">強化学習モデルを10%上回る。ノイズの多い環境でも有効</td></tr></tbody></table></div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">結果から言えることは以下の通りです。</p>
+<ol style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">推論タスクでは</strong>：外部環境（Wikipedia API）と相互作用することで、CoTのハルシネーションと誤り連鎖を軽減できる</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">意思決定タスクでは</strong>：思考による計画・進捗管理が、行動のみの手法を大きく上回る</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">few-shotプロンプトの威力</strong>：1〜6例のプロンプトだけで、大量の訓練データを使った学習ベース手法を超えるケースがある</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">解釈可能性</strong>：思考軌跡が可視化されるため、人間がモデルの判断根拠を理解・検証できる</li></ol>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;"><a href="https://arxiv.org/abs/2210.03629" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ReAct論文</a> <a href="https://react-lm.github.io/" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ReAct公式ページ</a></p>
+<h2 id="sec-25" style="margin:48px 0 22px;padding:12px 18px;border-radius:8px;background-color:#1e3a8a;background-image:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);color:#ffffff;font-size:22px;line-height:1.5;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 6px rgba(30,58,138,.18);scroll-margin-top:80px;">総括</h2>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">今回のReAct論文のエッセンスを以下にまとめます。</p>
+<h3 id="sec-26" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">1. ReActとは何か</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">ReAct（Reasoning + Acting）</strong> は、LLMに「推論（思考）」と「行動」を<strong style="font-weight:700;">交互に生成させる</strong>プロンプトベースのフレームワークです。「考える→動く→観測する→また考える」というサイクルをLLMに実行させることで、推論と行動の相乗効果を生み出します。<a href="https://arxiv.org/abs/2210.03629" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ReAct論文</a></p>
+<h3 id="sec-27" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">2. なぜ提案されたか</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">従来のLLM研究には2つの限界がありました。</p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">推論のみ（Chain-of-Thought）</strong>：外部世界に接地されず、事実のハルシネーションや誤りの連鎖が起こる</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">行動のみ（Action Generation）</strong>：高レベルな計画や作業記憶の維持ができず、複雑なタスクに弱い</li></ul>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">人間は「推論」と「行動」を組み合わせることで、柔軟かつ堅牢な問題解決を行っています。論文はこの相乗効果をLLMで実現しようとしました。<a href="https://arxiv.org/abs/2210.03629" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ReAct論文</a></p>
+<h3 id="sec-28" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">3. どうやって実現するか</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">few-shot prompting</strong> で実現します。人間が書いた「思考→行動→観測」の軌跡を数例（1〜6例）プロンプトに含めるだけで、LLM（PaLM-540B）が同じ形式で新しいタスクを解きます。</p>
+<pre style="margin:18px 0 24px;padding:16px 18px;border-radius:8px;background-color:#0f172a;color:#e2e8f0;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;line-height:1.7;overflow-x:auto;-webkit-overflow-scrolling:touch;tab-size:4;"><code style="margin:0;padding:0;border:0;background:none;color:inherit;font-family:inherit;font-size:inherit;white-space:pre;">Thought: 次に何をすべきか考える
+Action: 外部環境に対して行動する
+Observation: 環境から結果を受け取る
+（繰り返し）
+</code></pre>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">思考は計画・進捗管理・例外処理に、行動は外部情報の収集に使われます。<a href="https://react-lm.github.io/" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ReAct公式ページ</a></p>
+<h3 id="sec-29" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">4. 何が証明されたか</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">4つのベンチマークで検証し、以下の結果を得ました。</p>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">ベンチマーク</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">タスク</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">核心結果</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">HotpotQA</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">質問応答</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">CoT-SCと組み合わせると最も高性能。外部情報でハルシネーションを抑制</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">Fever</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">事実検証</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">CoTを上回り、外部証拠の収集が有効</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">ALFWorld</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">テキストゲーム</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">1〜2例のプロンプトのみ</strong>で、10³〜10⁵のデータで学習した模倣学習・強化学習モデルを<strong style="font-weight:700;">34%上回る</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">WebShop</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">Webショッピング</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">1-shotプロンプト</strong>で、10,587例で強化学習したモデルを<strong style="font-weight:700;">10%上回る</strong></td></tr></tbody></table></div>
+<h3 id="sec-30" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">5. なぜ重要か</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">ReActの意義は以下の3点に集約されます。</p>
+<ol style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">性能</strong>：few-shotプロンプトだけで、大量の訓練データを必要とする学習ベース手法を超えるケースがある</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">解釈可能性</strong>：思考軌跡が可視化されるため、人間がモデルの判断根拠を理解・検証できる</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">汎用性</strong>：質問応答から事実検証、ゲーム、Web操作まで、多様なタスクに適用可能</li></ol>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">一言でまとめると、<strong style="font-weight:700;">「推論と行動を統合することで、LLM Agentはより正確で、より解釈可能で、より少ないデータで強くなる」</strong> ということを示した論文です。<a href="https://arxiv.org/abs/2210.03629" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ReAct論文</a> <a href="https://react-lm.github.io/" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">ReAct公式ページ</a></p>
+<h2 id="sec-31" style="margin:48px 0 22px;padding:12px 18px;border-radius:8px;background-color:#1e3a8a;background-image:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);color:#ffffff;font-size:22px;line-height:1.5;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 6px rgba(30,58,138,.18);scroll-margin-top:80px;">関連記事</h2>
+<div data-role="related-articles" style="margin:0;padding:0;">
+<p style="margin:0 0 14px;font-size:13px;line-height:1.8;color:#475569;">この記事と内容が近い過去記事を、ブログ内の記事から自動で選びました。</p>
+<a href="https://yoshishinnze.hatenablog.com/entry/2026/07/30/043000" target="_blank" rel="noopener" data-related-card="1" style="display:block;margin:0 0 12px;padding:14px 16px;border:1px solid #dbeafe;border-left:5px solid #2563eb;border-radius:0 10px 10px 0;background-color:#ffffff;box-shadow:0 1px 2px rgba(15,23,42,.04);text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease;">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;"><span style="display:inline-block;padding:2px 9px;border-radius:999px;background-color:#eff6ff;color:#1e40af;font-size:10.5px;font-weight:700;line-height:1.6;letter-spacing:.06em;">AI</span><span style="font-size:11px;line-height:1.6;color:#64748b;font-weight:600;letter-spacing:.02em;">2026.07.30</span></div>
+<div style="margin:7px 0 0;font-size:15.5px;line-height:1.55;font-weight:700;color:#1e3a8a;">エージェンティックRLとは何か<span aria-hidden="true" style="color:#2563eb;font-weight:700;"> →</span></div>
+<p style="margin:5px 0 0;font-size:12.5px;line-height:1.7;color:#475569;">LLMを行動の計画や目標とのチェックに使って、一連のタスク群をこなし目標達成を満たすLLMはご存じエージェンティックLLMです。 このエージェンティックを行う能力を高めるということについて調べてみました。 本日テーマ： エージェンティッ…</p>
+</a>
+<a href="https://yoshishinnze.hatenablog.com/entry/2026/08/11/043000" target="_blank" rel="noopener" data-related-card="1" style="display:block;margin:0 0 12px;padding:14px 16px;border:1px solid #dbeafe;border-left:5px solid #2563eb;border-radius:0 10px 10px 0;background-color:#ffffff;box-shadow:0 1px 2px rgba(15,23,42,.04);text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease;">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;"><span style="display:inline-block;padding:2px 9px;border-radius:999px;background-color:#eff6ff;color:#1e40af;font-size:10.5px;font-weight:700;line-height:1.6;letter-spacing:.06em;">AI</span><span style="font-size:11px;line-height:1.6;color:#64748b;font-weight:600;letter-spacing:.02em;">2026.08.11</span></div>
+<div style="margin:7px 0 0;font-size:15.5px;line-height:1.55;font-weight:700;color:#1e3a8a;">LLMが自己修正することが出来るフレームワークSCoRe<span aria-hidden="true" style="color:#2563eb;font-weight:700;"> →</span></div>
+<p style="margin:5px 0 0;font-size:12.5px;line-height:1.7;color:#475569;">ここ最近の強化学習関係の論文で引用数が多かったものが気になったので調べてみました。 結果ICLR 2025で採択された論文のLLMによる自己修正に関する論文が多いとのことでした。 著者は内容について知らず。 気になりましたので論文を読ん…</p>
+</a>
+<a href="https://yoshishinnze.hatenablog.com/entry/2026/05/25/043000" target="_blank" rel="noopener" data-related-card="1" style="display:block;margin:0 0 12px;padding:14px 16px;border:1px solid #dbeafe;border-left:5px solid #2563eb;border-radius:0 10px 10px 0;background-color:#ffffff;box-shadow:0 1px 2px rgba(15,23,42,.04);text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease;">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;"><span style="display:inline-block;padding:2px 9px;border-radius:999px;background-color:#eff6ff;color:#1e40af;font-size:10.5px;font-weight:700;line-height:1.6;letter-spacing:.06em;">AI</span><span style="font-size:11px;line-height:1.6;color:#64748b;font-weight:600;letter-spacing:.02em;">2026.05.25</span></div>
+<div style="margin:7px 0 0;font-size:15.5px;line-height:1.55;font-weight:700;color:#1e3a8a;">LLMが知識を知っているかの検知法<span aria-hidden="true" style="color:#2563eb;font-weight:700;"> →</span></div>
+<p style="margin:5px 0 0;font-size:12.5px;line-height:1.7;color:#475569;">LLMはこの知識を知っているのだろうか？ というような疑問を持つことが多く、実際のこの点について研究している論文について読んでみました。 概要 この論文は、LLMの「マシンアンラーニング（machine unlearning）」が本当に…</p>
+</a>
+<a href="https://yoshishinnze.hatenablog.com/entry/2026/06/16/043000" target="_blank" rel="noopener" data-related-card="1" style="display:block;margin:0 0 12px;padding:14px 16px;border:1px solid #dbeafe;border-left:5px solid #2563eb;border-radius:0 10px 10px 0;background-color:#ffffff;box-shadow:0 1px 2px rgba(15,23,42,.04);text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease;">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;"><span style="display:inline-block;padding:2px 9px;border-radius:999px;background-color:#eff6ff;color:#1e40af;font-size:10.5px;font-weight:700;line-height:1.6;letter-spacing:.06em;">AI</span><span style="font-size:11px;line-height:1.6;color:#64748b;font-weight:600;letter-spacing:.02em;">2026.06.16</span></div>
+<div style="margin:7px 0 0;font-size:15.5px;line-height:1.55;font-weight:700;color:#1e3a8a;">エージェンティックRAGの原理について説明<span aria-hidden="true" style="color:#2563eb;font-weight:700;"> →</span></div>
+<p style="margin:5px 0 0;font-size:12.5px;line-height:1.7;color:#475569;">Google AIをお使いの方は2年前の検索エンジンに比べて検索で得られる情報量が豊富になったことを実感されていることだろうと思います。 実は検索エンジンの内部にはLLMが組み込まれていて、検索の計画から再建策までを制御しています。 こ…</p>
+</a>
+<a href="https://yoshishinnze.hatenablog.com/entry/2026/08/24/043000" target="_blank" rel="noopener" data-related-card="1" style="display:block;margin:0 0 12px;padding:14px 16px;border:1px solid #dbeafe;border-left:5px solid #2563eb;border-radius:0 10px 10px 0;background-color:#ffffff;box-shadow:0 1px 2px rgba(15,23,42,.04);text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease;">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;"><span style="display:inline-block;padding:2px 9px;border-radius:999px;background-color:#eff6ff;color:#1e40af;font-size:10.5px;font-weight:700;line-height:1.6;letter-spacing:.06em;">AI</span><span style="font-size:11px;line-height:1.6;color:#64748b;font-weight:600;letter-spacing:.02em;">2026.08.24</span></div>
+<div style="margin:7px 0 0;font-size:15.5px;line-height:1.55;font-weight:700;color:#1e3a8a;">プロンプトで物体検知・セグメンテーション出来るモデル<span aria-hidden="true" style="color:#2563eb;font-weight:700;"> →</span></div>
+<p style="margin:5px 0 0;font-size:12.5px;line-height:1.7;color:#475569;">物体検知やセグメンテーションモデルに慣れていた状態でSAM2(2026年8月時点の最新はSAM3ですが)を触ると非常に衝撃を受けます。 指定にそって検知対象を切り替えることが可能、精度も高い。 内容がどうなっているのか気になりました。…</p>
+</a>
+<p style="margin:12px 0 0;font-size:11.5px;line-height:1.65;color:#94a3b8;">※ 本文と過去記事のタイトル・概要の類似度による自動選定です。</p>
+</div>
+</div>
+
+<script>
+/*!
+ * hatena_interactive.js
+ * はてなブログの記事本文に貼り付ける、依存ライブラリなしの軽量インタラクション集。
+ *
+ * - 読了プログレスバー
+ * - 解答のクイズモード（ぼかし → クリックで開示、進捗カウンタ）
+ * - コードブロックのコピー
+ * - 目次のスムーズスクロール＋現在地ハイライト
+ * - 見出しクリックでリンクコピー
+ * - VXLAN カプセル化のミニクイズ
+ * - キーボードショートカット（Q / R / T / ?）
+ *
+ * 記事内のスクリプトが使えない場合は、はてなブログの
+ * 「デザイン > カスタマイズ > 記事下」などにこのファイルの中身を貼り付けてください。
+ */
+(function () {
+  "use strict";
+
+  var root = document.querySelector("[data-hatena-article]");
+  if (!root || root.getAttribute("data-enhanced") === "1") return;
+  root.setAttribute("data-enhanced", "1");
+
+  var reduceMotion = false;
+  try {
+    reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch (err) {}
+
+  var STORAGE_KEY = "hatena-quiz:" + location.pathname;
+
+  function clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+  }
+
+  function store(key, value) {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch (err) {}
+  }
+
+  function restore(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch (err) {
+      return null;
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* トースト                                                           */
+  /* ------------------------------------------------------------------ */
+
+  var toastEl = null;
+  var toastTimer = null;
+
+  function toast(message) {
+    if (!toastEl) {
+      toastEl = document.createElement("div");
+      toastEl.setAttribute("role", "status");
+      toastEl.setAttribute("aria-live", "polite");
+      toastEl.style.cssText =
+        "position:fixed;left:50%;bottom:92px;z-index:10000;" +
+        "transform:translateX(-50%) translateY(10px);" +
+        "max-width:min(88vw,440px);padding:10px 18px;border-radius:999px;" +
+        "background:rgba(15,23,42,.94);color:#fff;font-size:13px;" +
+        "line-height:1.65;text-align:center;font-weight:600;" +
+        "box-shadow:0 10px 30px rgba(15,23,42,.32);opacity:0;" +
+        "pointer-events:none;transition:opacity .2s ease,transform .2s ease;" +
+        "font-family:inherit;";
+      document.body.appendChild(toastEl);
+    }
+
+    toastEl.textContent = message;
+    requestAnimationFrame(function () {
+      toastEl.style.opacity = "1";
+      toastEl.style.transform = "translateX(-50%) translateY(0)";
+    });
+
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () {
+      toastEl.style.opacity = "0";
+      toastEl.style.transform = "translateX(-50%) translateY(10px)";
+    }, 2200);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* コピー                                                             */
+  /* ------------------------------------------------------------------ */
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.cssText =
+        "position:fixed;top:-1000px;left:-1000px;opacity:0;";
+      document.body.appendChild(area);
+      area.select();
+      try {
+        var ok = document.execCommand("copy");
+        area.remove();
+        ok ? resolve() : reject(new Error("copy failed"));
+      } catch (err) {
+        area.remove();
+        reject(err);
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 紙吹雪（小さい祝福）                                               */
+  /* ------------------------------------------------------------------ */
+
+  function burst(x, y, count) {
+    if (reduceMotion) return;
+
+    var colors = [
+      "#2563eb",
+      "#22d3ee",
+      "#10b981",
+      "#f59e0b",
+      "#ef4444",
+      "#8b5cf6",
+    ];
+    var layer = document.createElement("div");
+    layer.setAttribute("aria-hidden", "true");
+    layer.style.cssText =
+      "position:fixed;inset:0;z-index:10001;overflow:hidden;" +
+      "pointer-events:none;";
+    document.body.appendChild(layer);
+
+    for (var i = 0; i < (count || 32); i++) {
+      var piece = document.createElement("span");
+      var size = 6 + Math.random() * 7;
+      piece.style.cssText =
+        "position:absolute;left:" +
+        x +
+        "px;top:" +
+        y +
+        "px;width:" +
+        size +
+        "px;height:" +
+        size * 0.55 +
+        "px;border-radius:2px;background:" +
+        colors[i % colors.length] +
+        ";opacity:1;will-change:transform,opacity;";
+      layer.appendChild(piece);
+
+      var angle = Math.random() * Math.PI * 2;
+      var distance = 80 + Math.random() * 230;
+      var dx = Math.cos(angle) * distance;
+      var dy = Math.sin(angle) * distance + 130;
+      var spin = Math.random() * 720 - 360;
+
+      var animation = piece.animate(
+        [
+          { transform: "translate(0,0) rotate(0deg)", opacity: 1 },
+          {
+            transform:
+              "translate(" + dx + "px," + dy + "px) rotate(" + spin + "deg)",
+            opacity: 0,
+          },
+        ],
+        {
+          duration: 1100 + Math.random() * 700,
+          easing: "cubic-bezier(.2,.7,.3,1)",
+          fill: "forwards",
+        }
+      );
+      animation.onfinish = function () {
+        this.cancel();
+      };
+    }
+
+    window.setTimeout(function () {
+      layer.remove();
+    }, 2400);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 読了プログレスバー                                                 */
+  /* ------------------------------------------------------------------ */
+
+  var progressBar = document.createElement("div");
+  progressBar.setAttribute("aria-hidden", "true");
+  progressBar.style.cssText =
+    "position:fixed;top:0;left:0;height:3px;width:0%;z-index:9999;" +
+    "background:linear-gradient(90deg,#1e3a8a,#3b82f6,#22d3ee);" +
+    "box-shadow:0 0 8px rgba(59,130,246,.6);pointer-events:none;" +
+    "transition:width .08s linear;";
+  document.body.appendChild(progressBar);
+
+  function updateProgress() {
+    var rect = root.getBoundingClientRect();
+    var total = rect.height - window.innerHeight;
+    var scrolled = -rect.top;
+    var ratio = total > 0 ? scrolled / total : 1;
+    progressBar.style.width = clamp(ratio, 0, 1) * 100 + "%";
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* フローティング操作パネル                                           */
+  /* ------------------------------------------------------------------ */
+
+  var panel = document.createElement("div");
+  panel.setAttribute("data-role", "controls");
+  panel.style.cssText =
+    "position:fixed;right:14px;bottom:16px;z-index:9998;display:flex;" +
+    "flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;" +
+    "max-width:calc(100vw - 28px);padding:7px;border-radius:18px;" +
+    "background:rgba(255,255,255,.94);border:1px solid #dbeafe;" +
+    "box-shadow:0 12px 32px rgba(15,23,42,.18);font-family:inherit;";
+  document.body.appendChild(panel);
+
+  var BUTTON_STYLE =
+    "appearance:none;border:0;border-radius:999px;padding:7px 12px;" +
+    "font-size:12.5px;font-weight:700;line-height:1;cursor:pointer;" +
+    "background:#eff6ff;color:#1e40af;font-family:inherit;" +
+    "white-space:nowrap;transition:background .15s ease,color .15s ease," +
+    "transform .12s ease;";
+
+  function makeButton(label, title) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    if (title) button.title = title;
+    button.style.cssText = BUTTON_STYLE;
+    button.addEventListener("mouseenter", function () {
+      if (button.getAttribute("aria-pressed") === "true") return;
+      button.style.background = "#dbeafe";
+    });
+    button.addEventListener("mouseleave", function () {
+      if (button.getAttribute("aria-pressed") === "true") return;
+      button.style.background = "#eff6ff";
+    });
+    button.addEventListener("pointerdown", function () {
+      button.style.transform = "scale(.96)";
+    });
+    button.addEventListener("pointerup", function () {
+      button.style.transform = "";
+    });
+    button.addEventListener("pointerleave", function () {
+      button.style.transform = "";
+    });
+    panel.appendChild(button);
+    return button;
+  }
+
+  var quizButton = makeButton("クイズ", "解答を隠して自習モードにする（Q）");
+  var revealButton = makeButton("全表示", "解答をすべて表示する（R）");
+  revealButton.style.display = "none";
+  var counter = document.createElement("span");
+  counter.setAttribute("aria-live", "polite");
+  counter.style.cssText =
+    "padding:0 4px;font-size:12px;font-weight:700;color:#64748b;" +
+    "font-variant-numeric:tabular-nums;display:none;";
+  panel.appendChild(counter);
+
+  var topButton = makeButton("↑", "ページの先頭へ（T）");
+
+  /* ------------------------------------------------------------------ */
+  /* クイズモード                                                       */
+  /* ------------------------------------------------------------------ */
+
+  var answers = Array.prototype.slice.call(
+    root.querySelectorAll('p[data-answer="1"]')
+  );
+  if (!answers.length) {
+    answers = Array.prototype.slice.call(root.querySelectorAll("p")).filter(
+      function (p) {
+        return p.textContent.replace(/^\s+/, "").indexOf("解答：") === 0;
+      }
+    );
+    answers.forEach(function (p) {
+      p.setAttribute("data-answer", "1");
+    });
+  }
+
+  var total = answers.length;
+  var revealed = 0;
+  var quizOn = false;
+  var celebrated = false;
+
+  answers.forEach(function (p, index) {
+    p.setAttribute("data-revealed", "0");
+
+    p.addEventListener("click", function () {
+      if (!quizOn) return;
+      revealAnswer(p);
+    });
+
+    p.addEventListener("keydown", function (event) {
+      if (!quizOn) return;
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        revealAnswer(p);
+      }
+    });
+
+    if (index === 0) {
+      p.setAttribute("data-first-answer", "1");
+    }
+  });
+
+  function updateCounter() {
+    counter.textContent = revealed + " / " + total;
+    if (revealed === total && total > 0) {
+      counter.style.color = "#047857";
+    } else {
+      counter.style.color = "#64748b";
+    }
+  }
+
+  function blurAnswer(p) {
+    p.style.filter = "blur(5px)";
+    p.style.cursor = "zoom-in";
+    p.style.userSelect = "none";
+    p.style.transition = "filter .25s ease";
+    p.style.outline = "1px dashed rgba(16,185,129,.45)";
+    p.style.outlineOffset = "2px";
+    p.setAttribute("aria-label", "解答を表示（クリックまたは Enter）");
+  }
+
+  function unblurAnswer(p) {
+    p.style.filter = "";
+    p.style.cursor = "";
+    p.style.userSelect = "";
+    p.style.outline = "";
+    p.style.outlineOffset = "";
+  }
+
+  function revealAnswer(p) {
+    if (p.getAttribute("data-revealed") === "1") return;
+    p.setAttribute("data-revealed", "1");
+    p.style.filter = "none";
+    p.style.cursor = "pointer";
+    p.style.userSelect = "";
+    p.style.outline = "";
+    p.style.outlineOffset = "";
+    p.setAttribute("aria-label", "解答を表示しました");
+    revealed += 1;
+    updateCounter();
+
+    if (!reduceMotion) {
+      p.animate(
+        [
+          { boxShadow: "0 0 0 0 rgba(16,185,129,.55)" },
+          { boxShadow: "0 0 0 10px rgba(16,185,129,0)" },
+        ],
+        { duration: 620, easing: "ease-out" }
+      );
+    }
+
+    if (quizOn && total > 0 && revealed === total && !celebrated) {
+      celebrated = true;
+      toast("全 " + total + " 問、解答を表示しました。おつかれさまでした！");
+      burst(window.innerWidth / 2, window.innerHeight * 0.36, 40);
+    }
+  }
+
+  function setQuiz(enabled, silent) {
+    quizOn = enabled;
+    celebrated = false;
+
+    quizButton.setAttribute("aria-pressed", enabled ? "true" : "false");
+    quizButton.textContent = enabled ? "クイズ中" : "クイズ";
+    quizButton.style.background = enabled ? "#1e3a8a" : "#eff6ff";
+    quizButton.style.color = enabled ? "#ffffff" : "#1e40af";
+    quizButton.style.boxShadow = enabled
+      ? "0 3px 10px rgba(30,58,138,.32)"
+      : "";
+
+    revealButton.style.display = enabled ? "" : "none";
+    counter.style.display = enabled ? "" : "none";
+
+    revealed = 0;
+    celebrated = false;
+
+    answers.forEach(function (p) {
+      p.setAttribute("data-revealed", "0");
+      if (enabled) {
+        p.setAttribute("tabindex", "0");
+        p.setAttribute("role", "button");
+        blurAnswer(p);
+      } else {
+        p.removeAttribute("tabindex");
+        p.removeAttribute("role");
+        p.removeAttribute("aria-label");
+        unblurAnswer(p);
+      }
+    });
+
+    updateCounter();
+    store(STORAGE_KEY, enabled ? "1" : "0");
+
+    if (enabled && !silent) {
+      toast("クイズモード：解答はクリックで表示（Q で解除）");
+    }
+  }
+
+  quizButton.addEventListener("click", function () {
+    setQuiz(!quizOn);
+  });
+
+  revealButton.addEventListener("click", function () {
+    if (!quizOn) return;
+    answers.forEach(revealAnswer);
+  });
+
+  topButton.addEventListener("click", function () {
+    window.scrollTo({
+      top: 0,
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
+  });
+
+  if (total > 0 && restore(STORAGE_KEY) === "1") {
+    setQuiz(true, true);
+  } else if (total === 0) {
+    quizButton.style.display = "none";
+    revealButton.style.display = "none";
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* コードブロックのコピー                                             */
+  /* ------------------------------------------------------------------ */
+
+  Array.prototype.forEach.call(root.querySelectorAll("pre"), function (pre) {
+    var wrapper = document.createElement("div");
+    wrapper.style.cssText = "position:relative;margin:18px 0 24px;";
+    pre.style.margin = "0";
+    pre.parentNode.insertBefore(wrapper, pre);
+    wrapper.appendChild(pre);
+
+    var button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "コピー";
+    button.title = "このコードをコピー";
+    button.style.cssText =
+      "position:absolute;top:8px;right:8px;z-index:2;appearance:none;" +
+      "border:1px solid rgba(148,163,184,.55);border-radius:6px;" +
+      "padding:4px 10px;font-family:inherit;font-size:11.5px;" +
+      "font-weight:700;line-height:1.5;cursor:pointer;" +
+      "color:#e2e8f0;background:rgba(15,23,42,.72);" +
+      "transition:background .15s ease,color .15s ease;";
+    wrapper.appendChild(button);
+
+    button.addEventListener("click", function () {
+      copyText(pre.innerText)
+        .then(function () {
+          button.textContent = "コピー済み";
+          button.style.background = "#10b981";
+          button.style.borderColor = "#10b981";
+          button.style.color = "#ffffff";
+          window.setTimeout(function () {
+            button.textContent = "コピー";
+            button.style.background = "rgba(15,23,42,.72)";
+            button.style.borderColor = "rgba(148,163,184,.55)";
+            button.style.color = "#e2e8f0";
+          }, 1600);
+        })
+        .catch(function () {
+          toast("コピーできませんでした。手動で選択してください。");
+        });
+    });
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 目次：スムーズスクロール＋現在地ハイライト                         */
+  /* ------------------------------------------------------------------ */
+
+  // 環境によって id が落ちても、目次リンクが動くように補完する
+  Array.prototype.forEach.call(
+    root.querySelectorAll("h2,h3,h4"),
+    function (heading, index) {
+      if (!heading.id) {
+        heading.id = "sec-" + (index + 1);
+      }
+    }
+  );
+
+  var toc = root.querySelector('[aria-label="目次"]');
+  var tocLinks = toc
+    ? Array.prototype.slice.call(toc.querySelectorAll('a[href^="#"]'))
+    : [];
+
+  tocLinks.forEach(function (link) {
+    link.style.padding = "1px 4px";
+    link.style.margin = "0 -4px";
+    link.style.borderRadius = "4px";
+    link.style.transition = "background .15s ease,color .15s ease";
+
+    link.addEventListener("click", function (event) {
+      var id = link.getAttribute("href").slice(1);
+      var target = document.getElementById(id);
+      if (!target) return;
+      event.preventDefault();
+      target.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "start",
+      });
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, "", "#" + id);
+      }
+    });
+  });
+
+  var activeLink = null;
+
+  function updateActiveToc() {
+    if (!tocLinks.length) return;
+
+    var line = window.scrollY + 140;
+    var current = null;
+
+    tocLinks.forEach(function (link) {
+      var id = link.getAttribute("href").slice(1);
+      var heading = document.getElementById(id);
+      if (!heading) return;
+      if (heading.getBoundingClientRect().top + window.scrollY <= line) {
+        current = link;
+      }
+    });
+
+    if (current === activeLink) return;
+
+    if (activeLink) {
+      activeLink.style.background = "";
+      activeLink.style.color = "";
+      activeLink.style.fontWeight = "";
+    }
+
+    activeLink = current;
+
+    if (activeLink) {
+      activeLink.style.background = "#dbeafe";
+      activeLink.style.color = "#1e3a8a";
+      activeLink.style.fontWeight = "700";
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 見出しクリックでリンクをコピー                                     */
+  /* ------------------------------------------------------------------ */
+
+  Array.prototype.forEach.call(
+    root.querySelectorAll("h2[id],h3[id],h4[id]"),
+    function (heading) {
+      heading.style.cursor = "pointer";
+      heading.title = "クリックでこの見出しの URL をコピー";
+
+      heading.addEventListener("click", function () {
+        var selected = window.getSelection
+          ? String(window.getSelection())
+          : "";
+        if (selected.length > 0) return;
+
+        var url =
+          location.origin +
+          location.pathname +
+          location.search +
+          "#" +
+          heading.id;
+
+        copyText(url)
+          .then(function () {
+            toast("見出しリンクをコピーしました");
+          })
+          .catch(function () {
+            toast("コピーできませんでした");
+          });
+      });
+    }
+  );
+
+  /* ------------------------------------------------------------------ */
+  /* VXLAN カプセル化ミニクイズ                                         */
+  /* ------------------------------------------------------------------ */
+
+  (function initPuzzle() {
+    var box = root.querySelector('[data-widget="vxlan-puzzle"]');
+    if (!box) return;
+
+    var chips = Array.prototype.slice.call(
+      box.querySelectorAll("[data-order]")
+    );
+    var slotRow = box.querySelector('[data-role="slots"]');
+    var status = box.querySelector('[data-role="status"]');
+    var resetButton = box.querySelector('[data-role="reset"]');
+    var hintButton = box.querySelector('[data-role="hint"]');
+    var hintText = box.querySelector('[data-role="hint-text"]');
+    if (!chips.length || !slotRow) return;
+
+    var picked = [];
+    var checked = false;
+
+    function chipBaseStyle(chip) {
+      chip.disabled = false;
+      chip.style.opacity = "";
+      chip.style.cursor = "pointer";
+      chip.style.transform = "";
+      chip.style.background = "#ffffff";
+      chip.style.color = "#1e3a8a";
+    }
+
+    function render() {
+      slotRow.innerHTML = "";
+
+      for (var i = 0; i < 4; i++) {
+        var slot = document.createElement("span");
+        slot.style.cssText =
+          "display:inline-flex;align-items:center;justify-content:center;" +
+          "min-width:92px;min-height:36px;padding:6px 10px;" +
+          "border-radius:8px;border:1px dashed #93c5fd;" +
+          "background:#f8fafc;color:#1e3a8a;font-size:12px;" +
+          "font-weight:700;text-align:center;line-height:1.35;" +
+          "transition:background .15s ease,border-color .15s ease;";
+
+        var chip = picked[i];
+
+        if (chip) {
+          slot.textContent = chip.textContent;
+
+          if (checked) {
+            var good = Number(chip.getAttribute("data-order")) === i + 1;
+            slot.style.borderStyle = "solid";
+            slot.style.borderColor = good ? "#10b981" : "#ef4444";
+            slot.style.background = good ? "#ecfdf5" : "#fef2f2";
+            slot.style.color = good ? "#065f46" : "#991b1b";
+          } else {
+            slot.style.borderStyle = "solid";
+            slot.style.borderColor = "#60a5fa";
+            slot.style.background = "#dbeafe";
+          }
+        } else {
+          slot.textContent = "？";
+        }
+
+        slotRow.appendChild(slot);
+
+        if (i < 3) {
+          var arrow = document.createElement("span");
+          arrow.textContent = "→";
+          arrow.setAttribute("aria-hidden", "true");
+          arrow.style.cssText =
+            "color:#93c5fd;font-size:12px;font-weight:700;";
+          slotRow.appendChild(arrow);
+        }
+      }
+    }
+
+    function check() {
+      checked = true;
+      var ok = picked.every(function (chip, index) {
+        return Number(chip.getAttribute("data-order")) === index + 1;
+      });
+
+      render();
+
+      if (ok) {
+        status.textContent =
+          "正解！外側から IPv4 → UDP → VXLAN → イーサネットフレームの順です。";
+        status.style.color = "#047857";
+        chips.forEach(function (chip) {
+          chip.disabled = true;
+          chip.style.cursor = "default";
+        });
+        var rect = box.getBoundingClientRect();
+        burst(rect.left + rect.width / 2, rect.top + 40, 18);
+      } else {
+        status.textContent =
+          "おしい！外側（トンネルの入口）から順番に選び直してみましょう。";
+        status.style.color = "#b91c1c";
+      }
+    }
+
+    chips.forEach(function (chip) {
+      chipBaseStyle(chip);
+
+      chip.addEventListener("click", function () {
+        if (chip.disabled || picked.length >= 4) return;
+
+        picked.push(chip);
+        chip.disabled = true;
+        chip.style.opacity = ".35";
+        chip.style.cursor = "default";
+        chip.style.transform = "scale(.97)";
+        chip.style.background = "#e2e8f0";
+        chip.style.color = "#64748b";
+
+        checked = false;
+        status.textContent = "";
+        render();
+
+        if (picked.length === 4) check();
+      });
+    });
+
+    if (resetButton) {
+      resetButton.addEventListener("click", function () {
+        picked = [];
+        checked = false;
+        status.textContent = "";
+        chips.forEach(chipBaseStyle);
+        render();
+      });
+    }
+
+    if (hintButton && hintText) {
+      hintButton.addEventListener("click", function () {
+        var shown = hintText.style.display !== "none";
+        hintText.style.display = shown ? "none" : "";
+        hintButton.textContent = shown ? "ヒント" : "ヒントを隠す";
+      });
+    }
+
+    render();
+  })();
+
+  /* ------------------------------------------------------------------ */
+  /* 関連記事カード                                                     */
+  /* ------------------------------------------------------------------ */
+
+  (function setupRelatedCards() {
+    var cards = root.querySelectorAll("[data-related-card]");
+    if (!cards.length) return;
+
+    function activate(card) {
+      if (!reduceMotion) {
+        card.style.transform = "translateY(-2px)";
+      }
+      card.style.boxShadow = "0 10px 24px rgba(30,58,138,.16)";
+      card.style.backgroundColor = "#f8fbff";
+    }
+
+    function deactivate(card) {
+      card.style.transform = "";
+      card.style.boxShadow = "";
+      card.style.backgroundColor = "";
+    }
+
+    Array.prototype.forEach.call(cards, function (card) {
+      card.addEventListener("mouseenter", function () {
+        activate(card);
+      });
+      card.addEventListener("mouseleave", function () {
+        deactivate(card);
+      });
+      card.addEventListener("focus", function () {
+        activate(card);
+      });
+      card.addEventListener("blur", function () {
+        deactivate(card);
+      });
+    });
+  })();
+
+  /* ------------------------------------------------------------------ */
+  /* キーボードショートカット                                           */
+  /* ------------------------------------------------------------------ */
+
+  document.addEventListener("keydown", function (event) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+    var target = event.target;
+    if (
+      target &&
+      (target.isContentEditable ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+    ) {
+      return;
+    }
+
+    var key = event.key.toLowerCase();
+
+    if (key === "q" || key === "Q") {
+      if (total === 0) return;
+      event.preventDefault();
+      setQuiz(!quizOn);
+    } else if (key === "r") {
+      if (!quizOn) return;
+      event.preventDefault();
+      answers.forEach(revealAnswer);
+    } else if (key === "t") {
+      event.preventDefault();
+      window.scrollTo({
+        top: 0,
+        behavior: reduceMotion ? "auto" : "smooth",
+      });
+    } else if (event.key === "?") {
+      event.preventDefault();
+      toast("Q: クイズ切替 / R: 解答を全表示 / T: 先頭へ / 見出しクリック: リンクをコピー");
+    }
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* スクロールイベント                                                 */
+  /* ------------------------------------------------------------------ */
+
+  var ticking = false;
+
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function () {
+      ticking = false;
+      updateProgress();
+      updateActiveToc();
+    });
+  }
+
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll);
+  onScroll();
+})();
+</script>
+
+</main>
+<script>
+// ローカルプレビューでは、はてなの tex 記法を MathJax の `$` / `$$` に
+// 置き換えて表示する（はてなブログ側では変換不要）。
+window.MathJax = {
+  tex: {
+    inlineMath: [['$', '$'], ['\\(', '\\)']],
+    displayMath: [['$$', '$$'], ['\\[', '\\]']]
+  },
+  options: {
+    skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+  }
+};
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</body>
+</html>
