@@ -114,5 +114,139 @@ MoDには **「学習時」と「推論（文章生成）時」で選別の仕�
 
 これらは **「実験の失敗」ではなく「規模による限界の発見」** です。小さいモデルではMoDの恩恵が限定的だという知見として価値があります。
 
+## 実装の要点
 
+今回実験用コードの実装での要点をまとめました。
+因みに実装コードは以下レポジトリに保存しています。
+
+https://github.com/Shinichi0713/LLM-fundamental-study/tree/main/selective_layer/mixture_depth/src
+
+### 1. ルーターの設計：「どのトークンが重要か」を数値化する
+
+**実装の核心**：各トークンの隠れ状態 $\mathbf{h}_t \in \mathbb{R}^D$ から、スカラー値 $r_t$ を出力する小さなMLPを置きます。
+
+$$r_t = \text{Router}(\mathbf{h}_t) = \mathbf{w}_2^\top \sigma(\mathbf{W}_1 \mathbf{h}_t + \mathbf{b}_1) + b_2$$
+
+**なぜこの設計か**：
+- 論文では「線形射影（$\mathbf{w}^\top \mathbf{x}$）でも十分」と述べていますが、実装では**1隠れ層のMLP**にしています。なぜなら、合成データでは線形だけでは判別が難しい場合があるため、実験の安定性を高めるためです。
+- 出力は**生のスカラー値**（sigmoidやsoftmaxを通さない）です。論文の式に従い、勾配が直接流れるようにするためです。
+
+### 2. top-k選択：静的グラフを維持する鍵
+
+**実装の核心**：各層で処理するトークン数 $k$ を**訓練前に固定**します。
+
+$$k = \lfloor S \times c \rfloor$$
+
+（$S$：シーケンス長、$c$：容量比率。例：$S=512, c=0.125$ なら $k=64$）
+
+**選択マスクの作成**：
+$$\text{mask}_t = \begin{cases} 1 & \text{if } r_t \in \text{top-}k(\{r_1, \dots, r_S\}) \\ 0 & \text{otherwise} \end{cases}$$
+
+**なぜこの設計か**：
+- **「$k$ を固定する」ことが最重要**です。もし $k$ が実行時に変わると、テンソルのサイズが変わり、GPUの並列処理が効きません。
+- コードでは `torch.topk` を使って上位 $k$ 個のインデックスを取得し、`torch.gather` で $k$ 個のトークンを取り出します。これにより、テンソル形状は常に `(batch_size, k, D)` となり、**静的計算グラフ**が保たれます。
+
+
+### 3. ブロック内の処理：選ばれたトークンのみ計算
+
+**実装の核心**：選ばれた $k$ 個のトークンだけをSelf-Attention + MLPに通し、残りは残差接続（スキップ）します。
+
+**選ばれたトークンの処理**：
+$$\mathbf{h}'_{\text{selected}} = \mathbf{h}_{\text{selected}} + \text{MLP}(\text{LayerNorm}(\text{Attention}(\mathbf{h}_{\text{selected}})))$$
+
+**ルーター重みの乗算**：
+$$\mathbf{h}'_{\text{selected}} \leftarrow \mathbf{h}'_{\text{selected}} \times r_{\text{selected}}$$
+
+**書き戻し（Scatter）**：
+$$\mathbf{h}_{\text{out}}[i] = \begin{cases} \mathbf{h}'_{\text{selected}}[j] & \text{if token } i \text{ was selected as } j \\ \mathbf{h}_{\text{in}}[i] & \text{otherwise} \end{cases}$$
+
+**なぜこの設計か**：
+- **ルーター重み $r_t$ を掛ける**のは、論文の「ルーター出力を勾配の経路に載せる」という意図を実現するためです。これにより、ルーターが「重要だと判断したトークンにより大きな重みを与える」ことが学習されます。
+- `scatter_` 操作で元の位置に書き戻すことで、**次の層への入力シーケンス長は変わらず** $S$ のまま保たれます。
+
+
+### 4. Self-Attentionへの適用：注意対象の動的選択
+
+**実装の核心**：MoDでは、**Queryは $k$ 個だけ生成するが、Key/Valueは全トークンから生成する**という設計が論文のポイントです。
+
+**Attentionの計算量**：
+- **Dense Transformer**：$O(S^2 \cdot D)$（全トークンが互いに注意し合う）
+- **MoD**：$O(k \cdot S \cdot D)$（$k$ 個のQueryが $S$ 個のKey/Valueに注意）
+
+**なぜKey/Valueは全トークンか**：
+- スキップされたトークンも「**注意される対象**」として存在し続けます。これにより、スキップされたトークンの情報も次の層に間接的に伝播します。
+- コードでは簡易的にdense attentionを実装していますが、厳密には「Queryを $k$ 個に絞る」ことで計算量が削減されます。
+
+### 5. 予測ルーター：因果性制約への回答
+
+**問題**：top-k選択はシーケンス全体のスコアを比較するため、**非因果的**です。
+
+$$\text{top-}k(\{r_1, r_2, \dots, r_S\}) \quad \text{← 位置 } t \text{ の選択に } r_{t+1} \text{ が影響}$$
+
+**解決策（予測ルーター）**：
+各トークンの隠れ状態から「次の層で選ばれるか」を**独立に予測**します。
+
+$$\hat{p}_t = \sigma(\text{PredictorMLP}(\text{stop\_grad}(\mathbf{h}_t)))$$
+
+$$\text{mask}_t = \mathbb{1}[\hat{p}_t \geq \tau] \quad \text{（}\tau\text{ は容量に応じた閾値）}$$
+
+**なぜ `stop_grad`（勾配停止）か**：
+- 論文では「**予測器は勾配を流さない**」としています。これは、予測器の学習が言語モデリングの損失に影響を与えないようにするためです。
+- 予測器のパラメータは固定（または別途学習せず、ルーターの重みを流用）です。コードでは `requires_grad=False` にしています。
+
+### 6. 補助損失：ルーターが崩壊しないための正則化
+
+**問題**：top-kは**微分不可能**な操作です。ルーターが「常に同じトークンを選ぶ」ように崩壊（collapse）する可能性があります。
+
+**補助損失（Load Balancing Loss）**：
+$$\mathcal{L}_{\text{aux}} = \frac{1}{L_{\text{route}}} \sum_{l \in \text{routing layers}} \sum_{t=1}^{S} \left( \bar{p}_t^{(l)} - \frac{1}{S} \right)^2$$
+
+ここで、$\bar{p}_t^{(l)}$ は層 $l$ でトークン $t$ が選ばれる確率の平均です。
+
+**なぜこの損失か**：
+- 各トークンが選ばれる確率が**均一（$1/S$）**に近づくように正則化します。
+- これにより、ルーターが「特定のトークンだけを偏って選ぶ」ことを防ぎます。
+- コードでは `mod_aux_loss_weight = 0.001` という小さな重みで、主損失に加算しています。
+
+### 7. FLOPsの概算：isoFLOP比較のための設計
+
+**1層あたりのFLOPs（Dense Transformer）**：
+$$\text{FLOPs}_{\text{dense}}^{\text{(layer)}} = \underbrace{3BSD^2}_{\text{QKV投影}} + \underbrace{2BS^2D}_{\text{Attentionスコア}} + \underbrace{BSD^2}_{\text{出力投影}} + \underbrace{8BSD^2}_{\text{MLP}}$$
+
+**MoD適用層のFLOPs**：
+$$\text{FLOPs}_{\text{MoD}}^{\text{(layer)}} = \underbrace{3BkD^2}_{\text{QKV投影}} + \underbrace{2BkSD}_{\text{Attentionスコア}} + \underbrace{BkD^2}_{\text{出力投影}} + \underbrace{8BkD^2}_{\text{MLP}} + \underbrace{BSD \cdot H_{\text{router}}}_{\text{ルーター}}$$
+
+**削減率**：
+$$\text{削減率} \approx \frac{k}{S} = c \quad \text{（容量比率）}$$
+
+例えば $c = 0.125$ なら、線形部分のFLOPsは約**87.5%削減**されます。
+
+**なぜFLOPsを概算するか**：
+- **isoFLOP比較**では「同じ学習計算量」で比較する必要があります。
+- MoDは1ステップあたりのFLOPsが少ないため、同じ総FLOPsを達成するには**より多くのステップ**学習できます。これが「同等FLOPsでより大きなモデル・より多くのステップ」という論文の主張の根拠です。
+
+
+### 8. 実装上の重要なトレードオフ
+
+| 設計選択 | 数式的意味 | 実装の意図 |
+|---------|-----------|-----------|
+| **$k$ の固定** | $k = \lfloor S \cdot c \rfloor$（$c$は訓練前に固定） | テンソルサイズが静的で、GPU並列処理が効く |
+| **1つおきの層でルーティング** | ルーティング層数 $L_{\text{route}} = L/2$ | 全層でルーティングすると表現力が不足するため |
+| **ルーター重みの乗算** | $\mathbf{h}' \leftarrow \mathbf{h}' \times r_t$ | ルーターの勾配が生きたまま、重要度に応じた重み付け |
+| **予測器の勾配停止** | $\nabla_{\theta} \mathcal{L}_{\text{LM}}$ が予測器に流れない | 言語モデリングの学習を予習を予測器の誤差で汚さない |
+
+
+### コード全容
+
+```
+論文の主張                              コードでの実現
+─────────────────────────────────────────────────────────────
+「トークンごとに計算を配分」      →   RouterMLPでスコアリング + top-k
+「テンソルサイズは静的」          →   kを事前固定 + gather/scatter
+「decoder-onlyで因果的」          →   PredictorMLP + stop_grad
+「ルーターが崩壊しない」          →   Load Balancing補助損失
+「同等FLOPsで高性能」            →   FLOPs概算 + isoFLOP比較設計
+```
+
+この実装により、**「条件付き計算をハードウェア効率と両立させる」** というMoDの核心的価値を、小型モデルでも検証できる構成になっています。
 
