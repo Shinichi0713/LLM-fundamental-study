@@ -1,0 +1,22 @@
+title: "位置エンコーダ入門 〜LLMはどうやって「順番」を学ぶのか〜"
+summary: "LLM初心者に向けて、位置エンコーダの役割を言葉と図のイメージから丁寧に解説します。Sinusoidal・学習型絶対位置・相対位置・ALiBi・RoPEと長文脈拡張まで、各章でPythonコードを動かしながら「なぜそうなるのか」をステップバイステップで理解できる入門書です。"
+topics: ["llm", "transformer", "positional-encoding", "rope", "python"]
+published: true
+price: 200
+toc_depth: 2
+chapters:
+  - intro
+  - position-basics
+  - attention-permutation
+  - absolute-sinusoidal
+  - learned-absolute
+  - relative-bias
+  - alibi
+  - rope-theory
+  - rope-implementation
+  - rope-long-context
+  - rope-experiment
+  - 2d-positional
+  - beyond-rope
+  - comparison-guide
+  - appendix
