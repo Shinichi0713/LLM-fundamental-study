@@ -1,4 +1,9 @@
 
+今AI研究で実用化の期待がかかるフィジカルAIですが、研究自体は古くからされているものです。
+そんな中で従来研究との違いをはっきり示した研究としてRT-1と呼ばれる研究があります。
+
+本日はGoogle Deepmindが発表したRT-1の論文について読んでいきます。
+
 ## 概要
 **RT-1 (Robotics Transformer 1)** は、Google DeepMind（当時は Google Research）が発表した、大規模な実世界ロボット制御のための Transformer ベースのモデルです。以下に論文の明細と概要をまとめます。
 
@@ -146,6 +151,8 @@ RT-1 は、**自然言語命令とカメラ画像（履歴含む）を入力と�
 
 > 「We propose a model class, dubbed Robotics Transformer, that exhibits promising scalable model properties.」 [arXiv Abstract](https://arxiv.org/abs/2212.06817)
 
+![1797640297680](image/xt1/1797640297680.png)
+
 
 ### 2. 入力の構成
 
@@ -225,4 +232,135 @@ RT-1 では、モデルサイズとデータサイズを増やすほど性能が
 | **Gato** | 多言語・多モーダル汎用モデル | RT-1はロボット特化のエンコーダとアクション離散化 |
 | **タスク特化モデル** | 1タスク1モデル | RT-1は1モデルで700+タスクを実行 |
 
+## 実験
 
+RT-1 の実験は、大規模な実世界ロボット評価（3,000試行以上）と、モデル・データセットの構成要素に関するアブレーションスタディで構成されています。以下にまとめます。
+
+### 1. 実験の目的
+
+RT-1 の実験では、以下の3つの問いに答えることを目指しています。
+
+1. **性能**: RT-1 は学習済みタスクをどれだけ高い成功率で実行できるか
+2. **一般化**: 未学習のタスク・物体・環境に対してどれだけ一般化できるか
+3. **頑健性**: 妨害物や背景変化に対してどれだけ頑健か
+4. **スケーラビリティ**: モデルサイズ・データサイズ・データ多様性が性能にどう影響するか
+
+> 「Our experiments not only demonstrate that RT-1 can exhibit significantly improved generalization and robustness compared to prior techniques, but also evaluate and ablate many design choices in both the model and in the composition of the training set.」 [RSS 2023 Proceedings PDF](https://www.roboticsproceedings.org/rss19/p025.pdf)
+
+### 2. 実験設定
+
+#### ロボットプラットフォーム
+- **Everyday Robots社製モバイルマニピュレータ**: 輪移動ベース + 7自由度アーム + 2指グリッパ
+- **入力**: カメラ画像（RGB）+ 自然言語命令
+- **出力**: ベース移動・アーム・グリッパの離散アクショントークン
+- **制御周波数**: 3 Hz（RT-1 は 35M パラメータでありながらリアルタイム制御が可能）
+
+#### データセット
+- **130,000+ エピソード**、**700+ タスク**、**13台のロボット**で **17ヶ月** かけて収集
+- タスク例: ピック＆プレース、引き出し開閉、瓶開封、ナプキン引き抜き、細長い物体の直立配置など
+
+#### 評価指標
+- **成功率（Success Rate）**: 各タスク・カテゴリにおける成功割合
+
+### 3. ベースラインとの比較
+
+RT-1 は、同じデータセットで以下の先行モデルと比較されました。
+
+| モデル | 特徴 |
+|--------|------|
+| **BC-Z** (Jang et al., 2021) | 自然言語条件付き模倣学習の先駆 |
+| **BC-Z XL** | BC-Z の大規模版 |
+| **Gato** (Reed et al., 2022) | 多言語・多モーダル汎用 Transformer |
+
+#### 結果: 総合性能
+
+| 評価カテゴリ | RT-1 | BC-Z | BC-Z XL | Gato |
+|-------------|------|------|---------|------|
+| **Seen Tasks（学習済みタスク）** | **97%** | 72% | 56% | 65% |
+| **Unseen Tasks（未学習タスク）** | **76%** | 52% | 43% | 19% |
+| **Distractors（妨害物あり）** | **83%** | 47% | 23% | 43% |
+| **Backgrounds（背景変化あり）** | **59%** | 41% | 35% | 35% |
+
+> 「On seen tasks, RT-1 is able to perform 97% of the more than 200 instructions successfully, which is 25% more than BC-Z and 32% more than Gato. On unseen tasks, RT-1 shows it is capable of generalizing to novel instructions, performing 76% of the never-before-seen instructions, 24% more than the next best baseline.」 [RSS 2023 Proceedings PDF](https://www.roboticsproceedings.org/rss19/p025.pdf)
+
+![1797640360041](image/xt1/1797640360041.png)
+
+### 4. 各評価カテゴリの詳細
+
+#### 4-1. Seen Tasks（学習済みタスク）
+- 200以上の命令を含む学習時に見たタスク群
+- RT-1 は **97%** の成功率を達成
+- BC-Z（72%）より **25%** 高く、Gato（65%）より **32%** 高い
+
+#### 4-2. Unseen Tasks（未学習タスク）
+- 学習時に見たことのない**命令の組み合わせ**（例: 新しい物体＋新しい場所＋新しい動作の組み合わせ）
+- RT-1 は **76%** の成功率
+- 次点の BC-Z（52%）より **24%** 高い
+- 自然言語条件付けにより、既知の概念の新しい組み合わせを理解できることが示された
+
+#### 4-3. Distractors（妨害物への頑健性）
+- 作業領域に**学習時にない物体を追加**した環境で評価
+- RT-1 は **83%** の成功率
+- BC-Z（47%）より **36%** 高い
+- TokenLearner による重要トークンの選択が、無関係な視覚情報を無視するのに寄与
+
+#### 4-4. Backgrounds（背景変化への頑健性）
+- 学習時と**異なる背景**（新しいキッチン、新しい照明、新しいテクスチャ）で評価
+- RT-1 は **59%** の成功率
+- BC-Z（41%）より **18%** 高い
+
+
+### 5. アブレーションスタディ
+
+#### 5-1. モデル構成要素のアブレーション
+
+| 構成 | Seen Tasks | Unseen Tasks |
+|------|-----------|--------------|
+| **RT-1（フル）** | **97%** | **76%** |
+| TokenLearner なし | 低下 | 低下 |
+| FiLM なし | 低下 | 低下 |
+| 画像履歴なし（現在フレームのみ） | 低下 | 低下 |
+
+TokenLearner、FiLM、画像履歴のすべてが一般化に貢献することが確認されました。
+
+#### 5-2. データセット構成のアブレーション
+
+| データ構成 | 効果 |
+|-----------|------|
+| **タスク数を増やす** | 一般化性能が向上 |
+| **物体の多様性を増やす** | 未学習物体への一般化が向上 |
+| **環境の多様性を増やす** | 背景変化への頑健性が向上 |
+| **シミュレーションデータを追加** | 元のタスク性能を維持しつつ新シナリオで改善 |
+| **他ロボットデータを追加** | 元のタスク性能を維持しつつ一般化が向上 |
+
+> 「We further show that RT-1 can incorporate data from simulation or even other robot types, retaining performance on the original tasks and improving generalization to new scenarios.」 [RSS 2023 Proceedings PDF](https://www.roboticsproceedings.org/rss19/p025.pdf)
+
+### 6. SayCan フレームワークでの長期タスク実行
+
+RT-1 は **SayCan**（Ahn et al., 2022）という長期タスク計画フレームワークの下位ポリシーとして使用されました。
+
+- **50ステージ** に及ぶ非常に長いホライズンのタスクを実行可能
+- 例: 「コップを取って、引き出しを開けて、中に入れて、閉める」などの複数ステップタスク
+- SayCan w/ RT-1 の成功率: 長期タスクで高い実行可能性を示した
+
+> 「This level of performance allows us to execute very long horizon tasks in the SayCan framework, with as many as 50 stages.」 [RSS 2023 Proceedings PDF](https://www.roboticsproceedings.org/rss19/p025.pdf)
+
+### 7. スケーリング則の実証
+
+RT-1 では、以下のスケーリング則が実証されました。
+
+- **モデルサイズを大きくする** → 性能が向上
+- **データサイズを大きくする** → 性能が向上
+- **データの多様性を高める** → 一般化性能が向上
+
+これは、CV・NLP で観測されたスケーリング則がロボット分野でも成立することを示す重要な結果です。
+
+## 総括
+
+**RT-1**は、Googleが開発した実世界ロボット制御のためのTransformerベースの汎用ポリシーです。
+
+- **背景**: CVやNLPでは大規模モデルが成功していたが、ロボット分野では実世界データ収集の困難さから同様のスケーラビリティが示されていませんでした。
+- **手法**: 自然言語命令とカメラ画像（現在＋過去6フレーム）を入力とし、FiLM-conditioned EfficientNetで画像特徴を抽出、TokenLearnerでトークンを圧縮し、Transformerで離散化されたロボットアクションを自己回帰的に予測します。
+- **データ**: 13台のロボットで17ヶ月かけて収集した130,000+エピソード、700+タスクで学習。
+- **結果**: 学習済みタスクで**97%**、未学習タスクで**76%**、妨害物環境で**83%**、背景変化で**59%**の成功率を達成し、先行研究（BC-Z、Gato）を大幅に上回りました。
+- **意義**: ロボット分野においても「データとモデルをスケールさせれば性能が向上する」というスケーリング則を実証し、後続のRT-2やRT-Xの基盤となりました。
