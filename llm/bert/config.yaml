@@ -1,0 +1,15 @@
+# Configuration for modern BERT fine-tuning
+task: "classification"  # options: "classification", "ner"
+model_name: "bert-base-uncased"
+dataset_name: "sst2"  # for classification; use "conll2003" for NER
+max_length: 128
+batch_size: 16
+learning_rate: 2e-5
+epochs: 3
+output_dir: "./output"
+seed: 42
+
+# Task-specific settings
+num_labels: null  # auto-detected from dataset; override if needed
+label2id: null    # auto-generated; override if custom
+id2label: null    # auto-generated; override if custom
