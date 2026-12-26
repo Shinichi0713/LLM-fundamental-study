@@ -28,6 +28,10 @@ CNNが局所的なフィルタで段階的に広げるのに対し、Self-Attent
 
 ## Self-Attentionの計算手順
 
+### 処理フロー（1ヘッド分のイメージ）
+
+![Self-Attentionの処理フロー](images/attention-flow.svg)
+
 ### 1. Q, K, Vを作る
 
 入力トークン列 $X$（shape: `(B, N, D)`）から、線形変換で3つのベクトルを作ります。

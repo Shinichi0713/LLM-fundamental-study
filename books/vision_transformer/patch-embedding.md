@@ -41,6 +41,10 @@ Patch Embeddingは次の2ステップをまとめた処理です。
 
 つまり、1枚の画像は **196個のトークン列** に変換されます。
 
+### パッチ分割のイメージ
+
+![Patch Embeddingのイメージ](images/patch-embedding.svg)
+
 ## shapeの変化を追う
 
 入力画像を `(B, C, H, W)` とすると、Patch Embedding後は `(B, N, D)` になります。

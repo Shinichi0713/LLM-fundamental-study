@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640">
+  <defs>
+    <style>
+      .title { font: 700 22px sans-serif; fill: #1f2937; }
+      .label { font: 16px sans-serif; fill: #1f2937; }
+      .small { font: 14px sans-serif; fill: #374151; }
+      .tiny { font: 13px sans-serif; fill: #4b5563; }
+      .box { fill: #f8fafc; stroke: #334155; stroke-width: 1.5; rx: 8; ry: 8; }
+      .accent { fill: #eef6ff; stroke: #3b82f6; stroke-width: 1.5; rx: 8; ry: 8; }
+      .green { fill: #ecfdf5; stroke: #10b981; stroke-width: 1.5; rx: 8; ry: 8; }
+      .orange { fill: #fff7ed; stroke: #f59e0b; stroke-width: 1.5; rx: 8; ry: 8; }
+      .arrow { stroke: #475569; stroke-width: 2; fill: none; marker-end: url(#arrowhead); }
+      .line { stroke: #64748b; stroke-width: 1.5; fill: none; }
+      .patch { fill: #dbeafe; stroke: #60a5fa; stroke-width: 1; }
+      .token { fill: #e0f2fe; stroke: #0284c7; stroke-width: 1.2; rx: 4; ry: 4; }
+      .cls { fill: #fde68a; stroke: #d97706; stroke-width: 1.2; rx: 4; ry: 4; }
+    </style>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#475569" />
+    </marker>
+  </defs>
+
+  <text x="480" y="38" text-anchor="middle" class="title">ViT 全体アーキテクチャ（画像分類）</text>
+
+  <!-- Input image -->
+  <rect x="40" y="80" width="170" height="170" class="box"/>
+  <text x="125" y="105" text-anchor="middle" class="label">入力画像</text>
+  <!-- grid -->
+  <g transform="translate(65,120)">
+    <rect x="0" y="0" width="120" height="120" fill="#f1f5f9" stroke="#94a3b8"/>
+    <line x1="30" y1="0" x2="30" y2="120" class="line"/>
+    <line x1="60" y1="0" x2="60" y2="120" class="line"/>
+    <line x1="90" y1="0" x2="90" y2="120" class="line"/>
+    <line x1="0" y1="30" x2="120" y2="30" class="line"/>
+    <line x1="0" y1="60" x2="120" y2="60" class="line"/>
+    <line x1="0" y1="90" x2="120" y2="90" class="line"/>
+    <rect x="0" y="0" width="30" height="30" class="patch" opacity="0.35"/>
+    <rect x="30" y="30" width="30" height="30" class="patch" opacity="0.35"/>
+    <rect x="60" y="60" width="30" height="30" class="patch" opacity="0.35"/>
+    <rect x="90" y="90" width="30" height="30" class="patch" opacity="0.35"/>
+  </g>
+  <text x="125" y="268" text-anchor="middle" class="tiny">224×224 を 16×16 パッチへ</text>
+  <text x="125" y="286" text-anchor="middle" class="tiny">14×14 = 196 パッチ</text>
+
+  <!-- Arrow to patch embedding -->
+  <line x1="210" y1="165" x2="270" y2="165" class="arrow"/>
+
+  <!-- Patch embedding -->
+  <rect x="270" y="120" width="170" height="90" class="accent"/>
+  <text x="355" y="150" text-anchor="middle" class="label">Patch Embedding</text>
+  <text x="355" y="172" text-anchor="middle" class="small">パッチ分割 + 線形射影</text>
+  <text x="355" y="194" text-anchor="middle" class="tiny">(B,196,768)</text>
+
+  <!-- Arrow to tokens -->
+  <line x1="440" y1="165" x2="500" y2="165" class="arrow"/>
+
+  <!-- Tokens -->
+  <text x="700" y="95" text-anchor="middle" class="label">トークン列（+CLS / +位置埋め込み）</text>
+  <rect x="500" y="120" width="52" height="40" class="cls"/>
+  <text x="526" y="145" text-anchor="middle" class="small">CLS</text>
+  <rect x="560" y="120" width="52" height="40" class="token"/>
+  <text x="586" y="145" text-anchor="middle" class="small">p1</text>
+  <rect x="620" y="120" width="52" height="40" class="token"/>
+  <text x="646" y="145" text-anchor="middle" class="small">p2</text>
+  <rect x="680" y="120" width="52" height="40" class="token"/>
+  <text x="706" y="145" text-anchor="middle" class="small">p3</text>
+  <text x="758" y="145" text-anchor="middle" class="label">...</text>
+  <rect x="790" y="120" width="70" height="40" class="token"/>
+  <text x="825" y="145" text-anchor="middle" class="small">p196</text>
+
+  <text x="690" y="185" text-anchor="middle" class="tiny">[CLS] + 196パッチ = 197トークン（各D次元）</text>
+  <text x="690" y="205" text-anchor="middle" class="tiny">位置埋め込みを加算: (B, 197, D)</text>
+
+  <!-- Arrow down to encoder -->
+  <line x1="690" y1="220" x2="690" y2="270" class="arrow"/>
+
+  <!-- Encoder -->
+  <rect x="470" y="270" width="440" height="170" class="green"/>
+  <text x="690" y="300" text-anchor="middle" class="label">Transformer Encoder × L回</text>
+  <rect x="520" y="325" width="340" height="40" class="box"/>
+  <text x="690" y="350" text-anchor="middle" class="small">LayerNorm → Multi-Head Self-Attention → 残差</text>
+  <rect x="520" y="378" width="340" height="40" class="box"/>
+  <text x="690" y="403" text-anchor="middle" class="small">LayerNorm → MLP → 残差</text>
+
+  <!-- Arrow down to cls output -->
+  <line x1="690" y1="440" x2="690" y2="490" class="arrow"/>
+
+  <!-- CLS selection -->
+  <rect x="560" y="490" width="260" height="45" class="orange"/>
+  <text x="690" y="518" text-anchor="middle" class="label">[CLS] トークンの出力を取り出す</text>
+
+  <!-- Arrow to head -->
+  <line x1="560" y1="512" x2="430" y2="512" class="arrow"/>
+
+  <!-- Head -->
+  <rect x="250" y="490" width="180" height="45" class="accent"/>
+  <text x="340" y="512" text-anchor="middle" class="label">分類ヘッド (Linear)</text>
+  <text x="340" y="530" text-anchor="middle" class="tiny">(B,D) → (B,num_classes)</text>
+
+  <!-- Arrow to prediction -->
+  <line x1="250" y1="512" x2="170" y2="512" class="arrow"/>
+
+  <!-- Prediction -->
+  <rect x="40" y="487" width="130" height="55" class="box"/>
+  <text x="105" y="510" text-anchor="middle" class="label">予測</text>
+  <text x="105" y="532" text-anchor="middle" class="small">例: "dog" (0.92)</text>
+
+  <!-- shape notes -->
+  <text x="355" y="235" text-anchor="middle" class="tiny">画像を196個のパッチトークンへ</text>
+  <text x="105" y="580" text-anchor="middle" class="tiny">出力: logits (B, num_classes)</text>
+</svg>
