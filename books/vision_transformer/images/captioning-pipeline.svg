@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="360" viewBox="0 0 980 360">
+  <defs>
+    <style>
+      .title { font: 700 22px sans-serif; fill: #1f2937; }
+      .label { font: 16px sans-serif; fill: #1f2937; }
+      .small { font: 14px sans-serif; fill: #374151; }
+      .tiny { font: 13px sans-serif; fill: #4b5563; }
+      .box { fill: #f8fafc; stroke: #334155; stroke-width: 1.5; rx: 8; ry: 8; }
+      .imgenc { fill: #eef6ff; stroke: #3b82f6; stroke-width: 1.5; rx: 10; ry: 10; }
+      .lm { fill: #ecfdf5; stroke: #10b981; stroke-width: 1.5; rx: 10; ry: 10; }
+      .mid { fill: #fff7ed; stroke: #f59e0b; stroke-width: 1.5; rx: 8; ry: 8; }
+      .out { fill: #ffe4e6; stroke: #e11d48; stroke-width: 1.5; rx: 8; ry: 8; }
+      .arrow { stroke: #475569; stroke-width: 2; fill: none; marker-end: url(#arrowhead); }
+      .token { fill: #dbeafe; stroke: #60a5fa; stroke-width: 1; rx: 4; ry: 4; }
+    </style>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#475569" />
+    </marker>
+  </defs>
+
+  <text x="490" y="36" text-anchor="middle" class="title">画像キャプションの基本構成（ViT + 言語モデル）</text>
+
+  <!-- Image -->
+  <rect x="30" y="120" width="120" height="120" class="box"/>
+  <text x="90" y="150" text-anchor="middle" class="label">入力画像</text>
+  <rect x="55" y="165" width="70" height="55" fill="#e2e8f0" stroke="#94a3b8"/>
+  <circle cx="75" cy="182" r="8" fill="#93c5fd"/>
+  <path d="M58 215 L78 195 L92 205 L105 190 L122 215 Z" fill="#86efac"/>
+  <text x="90" y="255" text-anchor="middle" class="tiny">写真</text>
+
+  <line x1="150" y1="180" x2="200" y2="180" class="arrow"/>
+
+  <!-- Image encoder -->
+  <rect x="200" y="95" width="260" height="170" class="imgenc"/>
+  <text x="330" y="125" text-anchor="middle" class="label">画像エンコーダ（ViT）</text>
+  <text x="330" y="150" text-anchor="middle" class="small">パッチ化 → Encoder</text>
+  <text x="330" y="175" text-anchor="middle" class="small">画像特徴を抽出</text>
+  <rect x="235" y="195" width="34" height="28" class="token"/><text x="252" y="214" text-anchor="middle" class="tiny">v1</text>
+  <rect x="275" y="195" width="34" height="28" class="token"/><text x="292" y="214" text-anchor="middle" class="tiny">v2</text>
+  <rect x="315" y="195" width="34" height="28" class="token"/><text x="332" y="214" text-anchor="middle" class="tiny">v3</text>
+  <text x="365" y="214" text-anchor="middle" class="small">...</text>
+  <rect x="385" y="195" width="40" height="28" class="token"/><text x="405" y="214" text-anchor="middle" class="tiny">vN</text>
+  <text x="330" y="250" text-anchor="middle" class="tiny">出力: 画像特徴トークン列</text>
+
+  <line x1="460" y1="180" x2="520" y2="180" class="arrow"/>
+  <rect x="470" y="145" width="40" height="24" class="mid"/>
+  <text x="490" y="161" text-anchor="middle" class="tiny">射影</text>
+
+  <!-- Language model -->
+  <rect x="520" y="95" width="250" height="170" class="lm"/>
+  <text x="645" y="125" text-anchor="middle" class="label">言語モデル（Decoder/LLM）</text>
+  <text x="645" y="155" text-anchor="middle" class="small">画像特徴 + テキストを入力</text>
+  <text x="645" y="182" text-anchor="middle" class="small">次の単語（トークン）を予測</text>
+  <text x="645" y="215" text-anchor="middle" class="tiny">"A" → "dog" → "holding" → ...</text>
+  <text x="645" y="245" text-anchor="middle" class="tiny">画像を見ながら文章を生成</text>
+
+  <line x1="770" y1="180" x2="820" y2="180" class="arrow"/>
+
+  <!-- Output -->
+  <rect x="820" y="140" width="140" height="80" class="out"/>
+  <text x="890" y="170" text-anchor="middle" class="label">出力テキスト</text>
+  <text x="890" y="195" text-anchor="middle" class="tiny">"A dog holding</text>
+  <text x="890" y="212" text-anchor="middle" class="tiny">a ball..."</text>
+
+  <text x="490" y="325" text-anchor="middle" class="small">ポイント: ViTは画像を特徴に変換し、文章生成は言語モデルが担当する</text>
+</svg>

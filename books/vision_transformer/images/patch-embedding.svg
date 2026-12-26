@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="420" viewBox="0 0 960 420">
+  <defs>
+    <style>
+      .title { font: 700 22px sans-serif; fill: #1f2937; }
+      .label { font: 16px sans-serif; fill: #1f2937; }
+      .small { font: 14px sans-serif; fill: #374151; }
+      .tiny { font: 13px sans-serif; fill: #4b5563; }
+      .box { fill: #f8fafc; stroke: #334155; stroke-width: 1.5; rx: 8; ry: 8; }
+      .arrow { stroke: #475569; stroke-width: 2; fill: none; marker-end: url(#arrowhead); }
+      .gridline { stroke: #64748b; stroke-width: 1.2; }
+      .p1 { fill: #bfdbfe; } .p2 { fill: #bbf7d0; } .p3 { fill: #fde68a; } .p4 { fill: #fecaca; }
+      .p5 { fill: #ddd6fe; } .p6 { fill: #fed7aa; } .p7 { fill: #a7f3d0; } .p8 { fill: #fbcfe8; }
+      .p9 { fill: #c7d2fe; }
+      .token { stroke: #475569; stroke-width: 1; rx: 4; ry: 4; }
+    </style>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#475569" />
+    </marker>
+  </defs>
+
+  <text x="480" y="38" text-anchor="middle" class="title">Patch Embedding：画像をパッチのトークン列に変換</text>
+
+  <!-- Original image grid -->
+  <text x="150" y="80" text-anchor="middle" class="label">入力画像 (224×224)</text>
+  <g transform="translate(60,100)">
+    <rect x="0" y="0" width="180" height="180" fill="#f1f5f9" stroke="#334155" stroke-width="1.5"/>
+    <!-- 3x3 simplified patches -->
+    <rect x="0" y="0" width="60" height="60" class="p1"/><text x="30" y="36" text-anchor="middle" class="small">p1</text>
+    <rect x="60" y="0" width="60" height="60" class="p2"/><text x="90" y="36" text-anchor="middle" class="small">p2</text>
+    <rect x="120" y="0" width="60" height="60" class="p3"/><text x="150" y="36" text-anchor="middle" class="small">p3</text>
+    <rect x="0" y="60" width="60" height="60" class="p4"/><text x="30" y="96" text-anchor="middle" class="small">p4</text>
+    <rect x="60" y="60" width="60" height="60" class="p5"/><text x="90" y="96" text-anchor="middle" class="small">...</text>
+    <rect x="120" y="60" width="60" height="60" class="p6"/><text x="150" y="96" text-anchor="middle" class="small">...</text>
+    <rect x="0" y="120" width="60" height="60" class="p7"/><text x="30" y="156" text-anchor="middle" class="small">...</text>
+    <rect x="60" y="120" width="60" height="60" class="p8"/><text x="90" y="156" text-anchor="middle" class="small">...</text>
+    <rect x="120" y="120" width="60" height="60" class="p9"/><text x="150" y="156" text-anchor="middle" class="small">p196</text>
+    <!-- grid lines -->
+    <line x1="60" y1="0" x2="60" y2="180" class="gridline"/>
+    <line x1="120" y1="0" x2="120" y2="180" class="gridline"/>
+    <line x1="0" y1="60" x2="180" y2="60" class="gridline"/>
+    <line x1="0" y1="120" x2="180" y2="120" class="gridline"/>
+    <rect x="0" y="0" width="180" height="180" fill="none" stroke="#334155" stroke-width="1.5"/>
+  </g>
+  <text x="150" y="305" text-anchor="middle" class="tiny">16×16パッチに分割</text>
+  <text x="150" y="325" text-anchor="middle" class="tiny">14×14 = 196 パッチ</text>
+
+  <!-- Arrow -->
+  <line x1="260" y1="190" x2="350" y2="190" class="arrow"/>
+  <text x="305" y="175" text-anchor="middle" class="small">flatten +</text>
+  <text x="305" y="215" text-anchor="middle" class="small">線形射影</text>
+
+  <!-- Patch vectors -->
+  <text x="470" y="100" text-anchor="middle" class="label">各パッチをベクトル化</text>
+  <g transform="translate(380,120)">
+    <rect x="0" y="0" width="45" height="90" class="token p1"/><text x="22" y="52" text-anchor="middle" class="small">p1</text>
+    <rect x="55" y="0" width="45" height="90" class="token p2"/><text x="77" y="52" text-anchor="middle" class="small">p2</text>
+    <rect x="110" y="0" width="45" height="90" class="token p3"/><text x="132" y="52" text-anchor="middle" class="small">p3</text>
+    <text x="185" y="52" text-anchor="middle" class="label">...</text>
+    <rect x="210" y="0" width="55" height="90" class="token p9"/><text x="237" y="52" text-anchor="middle" class="small">p196</text>
+    <!-- dimension arrows -->
+    <line x1="0" y1="110" x2="265" y2="110" stroke="#475569" stroke-width="1"/>
+    <line x1="0" y1="105" x2="0" y2="115" stroke="#475569" stroke-width="1"/>
+    <line x1="265" y1="105" x2="265" y2="115" stroke="#475569" stroke-width="1"/>
+    <text x="132" y="130" text-anchor="middle" class="tiny">N = 196 パッチ（トークン数）</text>
+    <line x1="285" y1="0" x2="285" y2="90" stroke="#475569" stroke-width="1"/>
+    <line x1="280" y1="0" x2="290" y2="0" stroke="#475569" stroke-width="1"/>
+    <line x1="280" y1="90" x2="290" y2="90" stroke="#475569" stroke-width="1"/>
+    <text x="330" y="50" text-anchor="middle" class="tiny">D = 768</text>
+    <text x="330" y="68" text-anchor="middle" class="tiny">(埋め込み次元)</text>
+  </g>
+
+  <!-- Arrow -->
+  <line x1="670" y1="190" x2="740" y2="190" class="arrow"/>
+
+  <!-- Output tensor -->
+  <rect x="740" y="140" width="180" height="100" class="box" style="fill:#eef6ff;stroke:#3b82f6;stroke-width:1.5;"/>
+  <text x="830" y="175" text-anchor="middle" class="label">出力トークン列</text>
+  <text x="830" y="200" text-anchor="middle" class="small">(B, N, D)</text>
+  <text x="830" y="225" text-anchor="middle" class="tiny">(B, 196, 768)</text>
+
+  <text x="480" y="385" text-anchor="middle" class="small">Conv2d(kernel=16, stride=16) で「パッチ分割 + 線形射影」をまとめて実装できる</text>
+</svg>

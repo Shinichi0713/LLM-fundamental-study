@@ -119,7 +119,7 @@ class ViTInputEmbedding(nn.Module):
 python code/ch05_cls_position.py
 ```
 
-期待する出力例:
+???????????:
 
 ```text
 input: torch.Size([1, 3, 224, 224])

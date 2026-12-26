@@ -1,7 +1,7 @@
 title: "Vision Transformer入門 〜画像をパッチで読む仕組みを理論と実装で理解する〜"
 summary: "Vision Transformer（ViT）の仕組みを、初心者向けに理論とPyTorch実装でステップバイステップ解説します。パッチ化からAttention・Encoder・推論・可視化までを手を動かして理解し、さらに画像キャプションなど画像説明タスクへのつながりも学べる構成です。"
 topics: ["vision-transformer", "vit", "deep-learning", "pytorch", "python"]
-published: false
+published: true
 price: 200
 toc_depth: 2
 chapters:

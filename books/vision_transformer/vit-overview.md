@@ -34,6 +34,10 @@ Transformer Encoder を L 回
 クラス予測 (B, num_classes)
 ```
 
+### 全体アーキテクチャ図（イメージ）
+
+![ViTの全体アーキテクチャ](images/vit-architecture.svg)
+
 最初は略語が多く見えますが、意味はシンプルです。
 
 - **B**: バッチサイズ（何枚まとめて処理するか）
