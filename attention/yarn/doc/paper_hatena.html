@@ -1,0 +1,1039 @@
+<!-- ============================================================
+     はてなブログ「HTML編集」モード用の記事本文
+     生成元: paper.md
+     記事タイトルははてなブログ側のタイトル欄に設定してください
+     インタラクションが動かない場合は、末尾のスクリプト部分を
+     「デザイン > カスタマイズ > 記事下」へ移動してください
+     ============================================================ -->
+<div data-hatena-article="1" style="font-family:'Helvetica Neue',Arial,'Hiragino Kaku Gothic ProN','Hiragino Sans','BIZ UDPGothic',Meiryo,sans-serif;font-size:16px;line-height:1.9;color:#1f2937;letter-spacing:.01em;overflow-wrap:break-word;word-wrap:break-word;">
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">LLMは文章の言葉の並びを捉えるために位置情報を把握しながら文章を見ています。
+この位置情報を保持する仕組みをpositional encoderと呼ばれる機構を使って把握します。</p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">この仕組みが必要なのは、Transformerの基本構造が「Self-Attention」であり、文章のすべての単語を同時に・並列に処理するためです。人間が文章を左から右へ順番に読むのとは異なり、Transformerは最初からすべての単語を一度に見渡します。そのため、どの単語が文頭に近く、どの単語が文末に近いのかという「順序の情報」を、単語そのものに付加してやる必要があります。</p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">本日はこのpositional encoderの最近の主流の手法である YaRN について説明を行います。</p>
+<div role="navigation" aria-label="目次" style="margin:0 0 32px;padding:18px 22px;border:1px solid #dbeafe;border-radius:10px;background-color:#f8fafc;font-size:14px;line-height:1.75;">
+<div style="margin:0 0 10px;padding-left:10px;border-left:4px solid #2563eb;font-size:15px;font-weight:700;color:#1e3a8a;letter-spacing:.04em;">目次</div>
+<ol style="margin:0;padding-left:1.4em;list-style:decimal;">
+<li style="margin:4px 0;"><a href="#sec-1" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">論文明細</a></li>
+<ul style="margin:4px 0 8px;padding-left:1.15em;list-style:circle;">
+<li style="margin:4px 0;"><a href="#sec-2" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">論文情報</a></li>
+<li style="margin:4px 0;"><a href="#sec-3" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">論文の主な貢献</a></li>
+</ul>
+<li style="margin:4px 0;"><a href="#sec-4" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">開発経緯</a></li>
+<ul style="margin:4px 0 8px;padding-left:1.15em;list-style:circle;">
+<li style="margin:4px 0;"><a href="#sec-5" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">1. RoPEの外挿問題（Extrapolation Problem）</a></li>
+<li style="margin:4px 0;"><a href="#sec-6" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">2. Position Interpolation（PI）の登場と限界</a></li>
+<li style="margin:4px 0;"><a href="#sec-7" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">3. NTK-aware Scalingの登場と限界</a></li>
+<li style="margin:4px 0;"><a href="#sec-8" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">4. YaRNの登場（2023年8月）</a></li>
+<li style="margin:4px 0;"><a href="#sec-11" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">YaRN開発の歴史的文脈</a></li>
+</ul>
+<li style="margin:4px 0;"><a href="#sec-12" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">提案手法</a></li>
+<ul style="margin:4px 0 8px;padding-left:1.15em;list-style:circle;">
+<li style="margin:4px 0;"><a href="#sec-13" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">1. 前提：RoPEの基本</a></li>
+<li style="margin:4px 0;"><a href="#sec-14" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">2. Position Interpolation（PI）の問題</a></li>
+<li style="margin:4px 0;"><a href="#sec-15" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">3. NTK-by-parts：波長に基づく次元ごとの補間</a></li>
+<li style="margin:4px 0;"><a href="#sec-19" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">4. 温度スケーリング（Attention Temperature Scaling）</a></li>
+<li style="margin:4px 0;"><a href="#sec-20" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">5. 全体の図式</a></li>
+</ul>
+<li style="margin:4px 0;"><a href="#sec-21" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">実験</a></li>
+<ul style="margin:4px 0 8px;padding-left:1.15em;list-style:circle;">
+<li style="margin:4px 0;"><a href="#sec-22" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">1. 実験の目的</a></li>
+<li style="margin:4px 0;"><a href="#sec-23" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">2. 使用モデルと設定</a></li>
+<li style="margin:4px 0;"><a href="#sec-24" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">3. 実験1：長文言語モデリング（Perplexity評価）</a></li>
+<li style="margin:4px 0;"><a href="#sec-29" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">4. 実験2：既存ベンチマークでの性能維持</a></li>
+<li style="margin:4px 0;"><a href="#sec-33" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">5. 実験3：既存手法との比較（Ablation Study）</a></li>
+<li style="margin:4px 0;"><a href="#sec-36" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">6. 実験4：微調整なしでの拡張（Dynamic YaRN）</a></li>
+<li style="margin:4px 0;"><a href="#sec-37" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">YaRN実験の主要な貢献</a></li>
+</ul>
+<li style="margin:4px 0;"><a href="#sec-38" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">総括</a></li>
+<ul style="margin:4px 0 8px;padding-left:1.15em;list-style:circle;">
+<li style="margin:4px 0;"><a href="#sec-39" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">概要</a></li>
+<li style="margin:4px 0;"><a href="#sec-40" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">解決した問題</a></li>
+<li style="margin:4px 0;"><a href="#sec-41" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">提案手法</a></li>
+<li style="margin:4px 0;"><a href="#sec-42" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">主な実験結果</a></li>
+<li style="margin:4px 0;"><a href="#sec-43" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">意義</a></li>
+</ul>
+<li style="margin:4px 0;"><a href="#sec-44" style="color:#1e40af;text-decoration:none;border-bottom:1px dotted #93c5fd;">関連記事</a></li>
+</ol>
+</div>
+<h2 id="sec-1" style="margin:48px 0 22px;padding:12px 18px;border-radius:8px;background-color:#1e3a8a;background-image:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);color:#ffffff;font-size:22px;line-height:1.5;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 6px rgba(30,58,138,.18);scroll-margin-top:80px;">論文明細</h2>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">YaRNが論文で報告された明細について説明していきます。</p>
+<h3 id="sec-2" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">論文情報</h3>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">項目</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">内容</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">タイトル</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">YaRN: Efficient Context Window Extension of Large Language Models</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">著者</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">Bowen Peng, Jeffrey Quesnelle, Honglu Fan, Enrico Shippole</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">発表</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">ICLR 2024（採択）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">arXiv</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">2023年8月に初版公開</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">URL</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf</td></tr></tbody></table></div>
+<h3 id="sec-3" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">論文の主な貢献</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">この論文では、RoPEベースのモデルのコンテキスト長を拡張する手法として以下を提案しています：</p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">NTK-by-parts</strong>：RoPEの各周波数次元に対して、波長に応じた補間率を適用する戦略</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">温度スケーリング</strong>：アテンションの温度パラメータを調整し、長文コンテキストでの性能劣化を防ぐ</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">Llama 2を64K〜128Kに拡張</strong>し、従来手法より10倍少ないトークン数・2.5倍少ない学習ステップで達成できることを実証</li></ul>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">この論文はICLR 2024というAI関係の主要な国際会議に採択されており、現在のLLM開発におけるRoPE拡張の基盤となる重要な研究として広く認識されています。</p>
+<h2 id="sec-4" style="margin:48px 0 22px;padding:12px 18px;border-radius:8px;background-color:#1e3a8a;background-image:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);color:#ffffff;font-size:22px;line-height:1.5;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 6px rgba(30,58,138,.18);scroll-margin-top:80px;">開発経緯</h2>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">YaRNが開発された背景は、<strong style="font-weight:700;">RoPEベースのLLMが学習時のコンテキスト長を超えると性能が急激に劣化する</strong>という根本的な問題を解決するための、一連の研究の流れの中にあります。</p>
+<h3 id="sec-5" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">1. RoPEの外挿問題（Extrapolation Problem）</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">RoPEベースのTransformerは、学習時に見たことのない<strong style="font-weight:700;">長い位置インデックス</strong>に対してアテンションスコアが分布外（OOD）になり、性能が著しく低下します。これを「外挿問題」と呼びます。<a href="https://arxiv.org/abs/2310.05209" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">Scaling Laws of RoPE-based Extrapolation</a></p>
+<h3 id="sec-6" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">2. Position Interpolation（PI）の登場と限界</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">2023年6月、Metaから<strong style="font-weight:700;">Position Interpolation</strong>が提案されました。<a href="https://arxiv.org/abs/2306.15595" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">Position Interpolation論文</a></p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">PIの考え方：</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">位置インデックス [$ m $] をスケーリング因子 [$ s $] で割り、学習時の範囲 [$ [0, L) $] に収める</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">例：4096→32768に拡張する場合、位置インデックスを8で割る</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">PIの限界：</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">RoPEの<strong style="font-weight:700;">全次元を均等に</strong>圧縮するため、<strong style="font-weight:700;">高周波成分（細かい位置情報）が失われる</strong></li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">スケーリング因子 [$ s $] が大きくなると性能劣化が深刻化し、微調整しても回復が困難</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">実際には [$ s \approx 8 $]（4096→32768程度）が実用的な限界でした。<a href="https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">YaRN論文 (ICLR 2024)</a></li></ul>
+<h3 id="sec-7" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">3. NTK-aware Scalingの登場と限界</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">PIの高周波損失の問題を解決するため、コミュニティ（bloc97）によって<strong style="font-weight:700;">NTK-aware interpolation</strong>が提案されました。<a href="https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">YaRN論文 (ICLR 2024)</a></p>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">NTK-awareの考え方：</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">Neural Tangent Kernel理論に基づき、<strong style="font-weight:700;">高周波次元は圧縮を軽減し、低周波次元は圧縮を強める</strong></li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">RoPEの回転基底 [$ \theta $] のbaseを変更することで、次元ごとに異なる補間率を実現</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">CodeLlamaでも採用され、「Adjusted Base Frequency（ABF）」として知られる</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">NTK-awareの限界：</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">最適なbase値を経験的に見つける必要があり</strong>、試行錯誤のコストが高い</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">理論的な裏付けはあるものの、最適なパラメータ決定の指針が不明確</li></ul>
+<h3 id="sec-8" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">4. YaRNの登場（2023年8月）</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">以上の流れを受けて、PengらがYaRNを提案しました。YaRNは以下の2つの問題を同時に解決しました：</p>
+<h4 id="sec-9" style="margin:28px 0 12px;padding:2px 0 2px 11px;border-left:5px solid #3b82f6;color:#0f172a;font-size:16.5px;line-height:1.6;font-weight:700;scroll-margin-top:80px;">NTK-by-parts</h4>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">波長に基づいて次元を3つのグループに分類し、それぞれに最適な補間率を適用</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">高周波（短波長）次元はそのまま保持し、低周波（長波長）次元のみを補間</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">理論的に導出された閾値</strong>（[$ \alpha=1, \beta=32 $]）を使い、経験的なbase探索が不要</li></ul>
+<h4 id="sec-10" style="margin:28px 0 12px;padding:2px 0 2px 11px;border-left:5px solid #3b82f6;color:#0f172a;font-size:16.5px;line-height:1.6;font-weight:700;scroll-margin-top:80px;">温度スケーリング（Attention Temperature Scaling）</h4>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">コンテキスト拡張後にアテンションのエントロピーが増大し、モデルが「迷子」になる問題を解決</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">アテンション温度パラメータを調整し、長文での安定性を向上</li></ul>
+<p style="margin:22px 0 10px;padding:7px 12px;border-left:4px solid #60a5fa;border-radius:0 4px 4px 0;background-color:#eff6ff;color:#1e40af;font-size:14.5px;line-height:1.7;"><strong style="font-weight:700;">結果として：</strong></p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">従来手法より<strong style="font-weight:700;">10倍少ないトークン数</strong>、<strong style="font-weight:700;">2.5倍少ない学習ステップ</strong>で128Kまで拡張可能</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">Llama 2を短時間の微調整で64K〜128Kに拡張することを実証<a href="https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">YaRN論文 (ICLR 2024)</a></li></ul>
+<h3 id="sec-11" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">YaRN開発の歴史的文脈</h3>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">時期</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">手法</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">解決した問題</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">残った問題</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">2021</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">RoPE</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">絶対位置で相対位置を表現</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">学習長を超えると性能劣化</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">2023.6</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">Position Interpolation</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">微調整で長文対応可能</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">高周波成分の損失、[$ s>8 $]で回復困難</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">2023夏</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">NTK-aware Scaling</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">高周波・低周波を区別して補間</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">最適baseの決定が経験的で困難</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">2023.8</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">YaRN</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">NTK-by-parts + 温度スケーリングで理論的かつ効率的に解決</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">—</td></tr></tbody></table></div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">YaRNは、RoPEの外挿問題に対する「コミュニティの試行錯誤（PI→NTK-aware）」を<strong style="font-weight:700;">理論的に整理・統合し、実用的な手法として完成させた</strong>という位置づけにあります。</p>
+<h2 id="sec-12" style="margin:48px 0 22px;padding:12px 18px;border-radius:8px;background-color:#1e3a8a;background-image:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);color:#ffffff;font-size:22px;line-height:1.5;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 6px rgba(30,58,138,.18);scroll-margin-top:80px;">提案手法</h2>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">YaRNの提案手法である<strong style="font-weight:700;">NTK-by-parts</strong>と<strong style="font-weight:700;">温度スケーリング</strong>について、数式を交えながら理論を段階的に説明します。</p>
+<h3 id="sec-13" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">1. 前提：RoPEの基本</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">RoPEでは、位置 [$ m $] にある [$ d $] 次元のクエリ・ベクトル [$ \mathbf{q} $] と、位置 [$ n $] にあるキー・ベクトル [$ \mathbf{k} $] に対して、<strong style="font-weight:700;">回転行列</strong> [$ \mathbf{R}(m, \boldsymbol{\theta}) $] を適用します。</p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">各次元 [$ i $] の回転角（周波数）は以下で定義されます：</p>
+<div data-role="math-block" style="margin:1.4em 0;padding:2px 0;text-align:center;overflow-x:auto;-webkit-overflow-scrolling:touch;line-height:1.7;">[$ \displaystyle \theta_i = \text{base}^{-2i/d} $]</div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">ここで [$ \text{base} = 10000 $] が通常の値です。RoPEの核心は、クエリとキーの内積が<strong style="font-weight:700;">相対距離</strong> [$ m - n $] のみに依存するように設計されている点にあります。</p>
+<h3 id="sec-14" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">2. Position Interpolation（PI）の問題</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">コンテキストを [$ L \to L' = sL $] に拡張する場合、PIは位置インデックスを [$ s $] で割ります：</p>
+<div data-role="math-block" style="margin:1.4em 0;padding:2px 0;text-align:center;overflow-x:auto;-webkit-overflow-scrolling:touch;line-height:1.7;">[$ \displaystyle m' = \frac{m}{s} $]</div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">これにより、拡張後の位置 [$ [0, L') $] が元の範囲 [$ [0, L) $] に収まります。しかし、PIは<strong style="font-weight:700;">すべての次元の周波数を一律に</strong> [$ 1/s $] に圧縮することに相当します：</p>
+<div data-role="math-block" style="margin:1.4em 0;padding:2px 0;text-align:center;overflow-x:auto;-webkit-overflow-scrolling:touch;line-height:1.7;">[$ \displaystyle \theta_i' = \frac{\theta_i}{s} $]</div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">このとき、高周波次元（大きな [$ \theta_i $] を持つ次元）は細かい位置情報をエンコードする役割を担っていますが、PIによってその情報が失われてしまいます。<a href="https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">YaRN論文 (ICLR 2024)</a></p>
+<h3 id="sec-15" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">3. NTK-by-parts：波長に基づく次元ごとの補間</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">YaRNの核心は、RoPEの各次元が持つ<strong style="font-weight:700;">波長（wave length）</strong>の違いを考慮し、次元ごとに異なる補間率を適用する点にあります。</p>
+<h4 id="sec-16" style="margin:28px 0 12px;padding:2px 0 2px 11px;border-left:5px solid #3b82f6;color:#0f172a;font-size:16.5px;line-height:1.6;font-weight:700;scroll-margin-top:80px;">3.1 波長と回転数</h4>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">次元 [$ i $] の波長 [$ \lambda_i $] と、元のコンテキスト長 [$ L $] の中での<strong style="font-weight:700;">回転数</strong> [$ r_i $] は以下で定義されます：</p>
+<div data-role="math-block" style="margin:1.4em 0;padding:2px 0;text-align:center;overflow-x:auto;-webkit-overflow-scrolling:touch;line-height:1.7;">[$ \displaystyle \lambda_i = \frac{2\pi}{\theta_i}, \quad r_i = \frac{L}{\lambda_i} = \frac{L \cdot \theta_i}{2\pi} $]</div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">[$ r_i $] は「この次元が元のコンテキスト内で何回回転するか」を表します。</p>
+<h4 id="sec-17" style="margin:28px 0 12px;padding:2px 0 2px 11px;border-left:5px solid #3b82f6;color:#0f172a;font-size:16.5px;line-height:1.6;font-weight:700;scroll-margin-top:80px;">3.2 3つの領域への分類</h4>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">YaRNは [$ r_i $] の値に基づいて次元を3つの領域に分類し、それぞれ異なる補間戦略を適用します。推奨パラメータは [$ \alpha = 1, \beta = 32 $]（Llama系モデル向け）です。<a href="https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">YaRN論文 (ICLR 2024)</a></p>
+<h5 style="margin:24px 0 10px;padding:0;color:#334155;font-size:15.5px;line-height:1.6;font-weight:700;">領域1：高周波次元（[$ r_i > \beta $]）</h5>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">回転数が多い次元は、相対位置の「粗い」情報のみをエンコードしており、絶対位置の細かい情報には依存しません。このため<strong style="font-weight:700;">補間を行わず、そのまま保持</strong>します：</p>
+<div data-role="math-block" style="margin:1.4em 0;padding:2px 0;text-align:center;overflow-x:auto;-webkit-overflow-scrolling:touch;line-height:1.7;">[$ \displaystyle \theta_i' = \theta_i $]</div>
+<h5 style="margin:24px 0 10px;padding:0;color:#334155;font-size:15.5px;line-height:1.6;font-weight:700;">領域2：低周波次元（[$ r_i < \alpha $]）</h5>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">回転数が1回転未未満の次元は、絶対位置の細かい情報をエンコードしており、PIと同様に<strong style="font-weight:700;">完全に補間</strong>します：</p>
+<div data-role="math-block" style="margin:1.4em 0;padding:2px 0;text-align:center;overflow-x:auto;-webkit-overflow-scrolling:touch;line-height:1.7;">[$ \displaystyle \theta_i' = \frac{\theta_i}{s} $]</div>
+<h5 style="margin:24px 0 10px;padding:0;color:#334155;font-size:15.5px;line-height:1.6;font-weight:700;">領域3：中間次元（[$ \alpha \leq r_i \leq \beta $]）</h5>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">中間領域では、ランプ関数 [$ \gamma_i \in [0, 1] $] を用いて線形にブレンドします：</p>
+<div data-role="math-block" style="margin:1.4em 0;padding:2px 0;text-align:center;overflow-x:auto;-webkit-overflow-scrolling:touch;line-height:1.7;">[$ \displaystyle \theta_i' = (1 - \gamma_i) \cdot \frac{\theta_i}{s} + \gamma_i \cdot \theta_i $]</div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">ここで、</p>
+<div data-role="math-block" style="margin:1.4em 0;padding:2px 0;text-align:center;overflow-x:auto;-webkit-overflow-scrolling:touch;line-height:1.7;">[$ \displaystyle \gamma_i = \frac{r_i - \alpha}{\beta - \alpha} = \frac{\frac{L \cdot \theta_i}{2\pi} - \alpha}{\beta - \alpha} $]</div>
+<h4 id="sec-18" style="margin:28px 0 12px;padding:2px 0 2px 11px;border-left:5px solid #3b82f6;color:#0f172a;font-size:16.5px;line-height:1.6;font-weight:700;scroll-margin-top:80px;">3.3 まとめ</h4>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">NTK-by-partsは以下の式で一括して表せます：</p>
+<div data-role="math-block" style="margin:1.4em 0;padding:2px 0;text-align:center;overflow-x:auto;-webkit-overflow-scrolling:touch;line-height:1.7;">[$ \displaystyle \theta_i' = \begin{cases} \theta_i & (r_i > \beta) \\ (1 - \gamma_i)\frac{\theta_i}{s} + \gamma_i \theta_i & (\alpha \leq r_i \leq \beta) \\ \frac{\theta_i}{s} & (r_i < \alpha) \end{cases} $]</div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">これにより、<strong style="font-weight:700;">高周波次元の情報は保持しつつ、低周波次元のみを補間</strong>することで、PIによる高周波損失の問題を回避します。</p>
+<h3 id="sec-19" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">4. 温度スケーリング（Attention Temperature Scaling）</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">コンテキストを拡張すると、アテンション分布のエントロピーが増大し、モデルが「どのトークンに注目すべきか」迷子になる問題が生じます。これを解決するため、YaRNはアテンションスコアに<strong style="font-weight:700;">温度パラメータ</strong> [$ t $] を導入します。</p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">通常のアテンションは以下で計算されます：</p>
+<div data-role="math-block" style="margin:1.4em 0;padding:2px 0;text-align:center;overflow-x:auto;-webkit-overflow-scrolling:touch;line-height:1.7;">[$ \displaystyle \text{Attention}(Q, K, V) = \text{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V $]</div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">YaRNでは、回転後のクエリ・キーの内積に温度 [$ t $] を乗じます：</p>
+<div data-role="math-block" style="margin:1.4em 0;padding:2px 0;text-align:center;overflow-x:auto;-webkit-overflow-scrolling:touch;line-height:1.7;">[$ \displaystyle \text{Attention}(Q, K, V) = \text{softmax}\left(\frac{QK^\top \cdot t}{\sqrt{d_k}}\right)V $]</div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">[$ t $] はスケーリング因子 [$ s $] から以下の式で導出されます：</p>
+<div data-role="math-block" style="margin:1.4em 0;padding:2px 0;text-align:center;overflow-x:auto;-webkit-overflow-scrolling:touch;line-height:1.7;">[$ \displaystyle t = \frac{1}{s}\sqrt{\frac{\log s}{\log \frac{L'}{L}}} $]</div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">あるいは実用上、[$ t \approx 0.1 \ln s + 1 $] という近似も使われます。</p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">この温度スケーリングにより、長文コンテキストにおけるアテンション分布が鋭くなりすぎる（または平坦になりすぎる）ことを防ぎ、安定した推論が可能になります。<a href="https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">YaRN論文 (ICLR 2024)</a></p>
+<h3 id="sec-20" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">5. 全体の図式</h3>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">手法</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">補間式</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">高周波保持</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">理論的根拠</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">PI</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">[$ \theta_i' = \theta_i / s $]（全次元）</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">×（全次元を均等に圧縮）</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">経験的</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">NTK-aware</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">baseを変更</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">△（暗黙的）</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">NTK理論</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">YaRN (NTK-by-parts)</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">波長に応じた区分補間</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">○（明示的に保持）</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">NTK理論＋波長解析</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">YaRN (温度スケーリング)</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">アテンション温度調整</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">—</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">エントロピー制御</td></tr></tbody></table></div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">YaRNは、NTK理論を「波長」という物理的な観点から再解釈し、<strong style="font-weight:700;">どの次元をどれだけ補間すべきかを理論的に導出</strong>した点が、先行手法との決定的な違いです。</p>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;"><img src="image/paper/1798257515788.png" alt="1798257515788" style="max-width:100%;height:auto;border-radius:8px;" loading="lazy"></p>
+<h2 id="sec-21" style="margin:48px 0 22px;padding:12px 18px;border-radius:8px;background-color:#1e3a8a;background-image:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);color:#ffffff;font-size:22px;line-height:1.5;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 6px rgba(30,58,138,.18);scroll-margin-top:80px;">実験</h2>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">YaRN論文で報告されている実験内容について、以下にまとめます。</p>
+<h3 id="sec-22" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">1. 実験の目的</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">YaRNの実験は主に以下の3点を検証することを目的としています：</p>
+<ol style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">長文コンテキストでの言語モデリング性能</strong>（perplexity評価）</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">元の短コンテキストでの性能維持</strong>（既存ベンチマークでの評価）</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">微調整データを超える外挿能力</strong>（学習時に見ていない長さへの一般化）</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">既存手法（PI、NTK-aware）との比較</strong></li></ol>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;"><a href="https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">YaRN論文 (ICLR 2024)</a></p>
+<h3 id="sec-23" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">2. 使用モデルと設定</h3>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">項目</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">内容</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">ベースモデル</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Llama 2（7B、13B）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">元のコンテキスト長</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">4,096トークン</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">拡張後のコンテキスト長</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">64K、128K</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">スケーリング因子 [$ s $]</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">16（4K→64K）、32（4K→128K）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">微調整データ量</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">約0.1%の元事前学習データ量</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">微調整ステップ数</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">400ステップ（[$ s=16 $]）、追加200ステップ（[$ s=32 $]）</td></tr></tbody></table></div>
+<h3 id="sec-24" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">3. 実験1：長文言語モデリング（Perplexity評価）</h3>
+<h4 id="sec-25" style="margin:28px 0 12px;padding:2px 0 2px 11px;border-left:5px solid #3b82f6;color:#0f172a;font-size:16.5px;line-height:1.6;font-weight:700;scroll-margin-top:80px;">データセット</h4>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">Proof-pile</strong>：数学・理論的な長文ドキュメントを含むデータセット</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">GovReport</strong>：政府報告書などの長文ドキュメントを含むデータセット</li></ul>
+<h4 id="sec-26" style="margin:28px 0 12px;padding:2px 0 2px 11px;border-left:5px solid #3b82f6;color:#0f172a;font-size:16.5px;line-height:1.6;font-weight:700;scroll-margin-top:80px;">評価方法</h4>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">Sliding Window Perplexity</strong>（[$ S=256 $]）：文書全体のperplexityを計算するため、256トークンのウィンドウでスライドしながら評価</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">Proof-pileから<strong style="font-weight:700;">128Kトークン以上の10サンプル</strong>をランダムに抽出し、2K刻みで2K〜128Kまで切り詰めて評価</li></ul>
+<h4 id="sec-27" style="margin:28px 0 12px;padding:2px 0 2px 11px;border-left:5px solid #3b82f6;color:#0f172a;font-size:16.5px;line-height:1.6;font-weight:700;scroll-margin-top:80px;">主要な結果（Table 1）</h4>
+<div style="margin:0 0 6px;font-size:12px;line-height:1.5;color:#94a3b8;text-align:right;">※ 横にスクロールできます</div><div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:12.5px;line-height:1.65;min-width:648px;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">モデル</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">拡張方法</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">微調整</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">ステップ</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">8K</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">16K</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">32K</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">64K</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">128K</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">7B</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">YaRN ([$ s=16 $])</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">✓</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">400</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">3.51</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">2.99</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">2.65</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">2.42</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">&gt;10¹</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">7B</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">YaRN ([$ s=32 $])</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">✓</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">400+200</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">3.56</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">3.04</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">2.70</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">2.45</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">2.37</strong></td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">13B</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">YaRN ([$ s=16 $])</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">✓</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">400</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">3.25</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">2.79</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">2.50</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">2.29</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">&gt;10¹</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">13B</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">YaRN ([$ s=32 $])</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">✓</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">400+200</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">3.29</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">2.83</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">2.53</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">2.31</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">2.24</strong></td></tr></tbody></table></div>
+<h4 id="sec-28" style="margin:28px 0 12px;padding:2px 0 2px 11px;border-left:5px solid #3b82f6;color:#0f172a;font-size:16.5px;line-height:1.6;font-weight:700;scroll-margin-top:80px;">重要な発見</h4>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">[$ s=32 $] モデルは微調整データ（64Kまで）を超えて128Kまで外挿可能</strong>：[$ s=16 $]モデルは128Kで崩壊（&gt;10¹）する一方、[$ s=32 $]モデルは128Kでperplexityがさらに低下（2.37、2.24）し、<strong style="font-weight:700;">微調整時に見ていない長さへの外挿能力</strong>を示しました。</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">これは<strong style="font-weight:700;">転移学習</strong>の効果によるもので、64Kで微調整したモデルが128Kでも良好な性能を維持したことを意味します。<a href="https://arxiv.org/abs/2309.00071" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">YaRN論文 (arXiv)</a></li></ul>
+<h3 id="sec-29" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">4. 実験2：既存ベンチマークでの性能維持</h3>
+<h4 id="sec-30" style="margin:28px 0 12px;padding:2px 0 2px 11px;border-left:5px solid #3b82f6;color:#0f172a;font-size:16.5px;line-height:1.6;font-weight:700;scroll-margin-top:80px;">評価対象</h4>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">Hugging Face Open LLM Leaderboardの標準ベンチマーク：</p>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">ARC-c</strong>（科学質問応答）</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">HellaSwag</strong>（常識推論）</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">MMLU</strong>（多岐にわたる知識）</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">TruthfulQA</strong>（事実に基づいた回答）</li></ul>
+<h4 id="sec-31" style="margin:28px 0 12px;padding:2px 0 2px 11px;border-left:5px solid #3b82f6;color:#0f172a;font-size:16.5px;line-height:1.6;font-weight:700;scroll-margin-top:80px;">結果（Llama 2 13B vs YaRN 13B-128K）</h4>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">モデル</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">ARC-c</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">HellaSwag</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">MMLU</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">TruthfulQA</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Llama 2 13B（元）</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">59.3</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">82.8</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">54.0</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">44.6</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">YaRN 13B [$ s=16 $]</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">58.9</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">82.2</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">53.5</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">43.9</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">YaRN 13B [$ s=32 $]</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">58.0</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">82.2</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">51.9</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">37.3</td></tr></tbody></table></div>
+<h4 id="sec-32" style="margin:28px 0 12px;padding:2px 0 2px 11px;border-left:5px solid #3b82f6;color:#0f172a;font-size:16.5px;line-height:1.6;font-weight:700;scroll-margin-top:80px;">重要な発見</h4>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">YaRN [$ s=16 $]モデルは元のLlama 2と比較して<strong style="font-weight:700;">平均0.5%未満の性能低下</strong>のみで、短コンテキストでの性能をほぼ維持</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">[$ s=16 $]から[$ s=32 $]への拡張でも平均0.49%の低下に留まり、<strong style="font-weight:700;">反復的なコンテキスト拡張が実用的</strong>であることを示しました。<a href="https://arxiv.org/abs/2309.00071" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">YaRN論文 (arXiv)</a></li></ul>
+<h3 id="sec-33" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">5. 実験3：既存手法との比較（Ablation Study）</h3>
+<h4 id="sec-34" style="margin:28px 0 12px;padding:2px 0 2px 11px;border-left:5px solid #3b82f6;color:#0f172a;font-size:16.5px;line-height:1.6;font-weight:700;scroll-margin-top:80px;">NTK-by-parts vs PI vs NTK-aware</h4>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">手法</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">特徴</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">微調整後の性能</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">PI</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">全次元を一律に補間</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">[$ s>8 $]で顕著な劣化</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">NTK-aware</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">base変更による暗黙的な次元別補間</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">最適baseの探索が困難</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">NTK-by-parts</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">波長に基づく明示的な次元別補間</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">PIより大幅に改善</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">YaRN（NTK-by-parts + 温度）</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">NTK-by-partsに温度スケーリングを追加</td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">最良の性能</strong></td></tr></tbody></table></div>
+<h4 id="sec-35" style="margin:28px 0 12px;padding:2px 0 2px 11px;border-left:5px solid #3b82f6;color:#0f172a;font-size:16.5px;line-height:1.6;font-weight:700;scroll-margin-top:80px;">温度スケーリングの効果</h4>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">温度スケーリングを加えることで、長文コンテキストでのperplexityがさらに改善</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">アテンションのエントロピー増大を抑制し、安定した推論を実現</li></ul>
+<h3 id="sec-36" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">6. 実験4：微調整なしでの拡張（Dynamic YaRN）</h3>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">Dynamic YaRN</strong>：推論時に動的にスケーリングを適用する手法</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">微調整なしで<strong style="font-weight:700;">2倍以上のコンテキスト拡張</strong>が可能であることを実証</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">これは既存のDynamic NTKの考え方をYaRNに拡張したもの</li></ul>
+<h3 id="sec-37" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">YaRN実験の主要な貢献</h3>
+<div style="margin:18px 0 24px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;"><table style="width:100%;border-collapse:collapse;border-spacing:0;background-color:#ffffff;font-size:14px;line-height:1.65;"><thead><tr><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">実験</th><th style="padding:10px 12px;border:1px solid #cbd5e1;background-color:#1e3a8a;color:#ffffff;font-weight:700;font-size:13.5px;text-align:left;white-space:nowrap;vertical-align:middle;">主な結果</th></tr></thead><tbody><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">長文perplexity</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">128Kまでperplexityが単調減少（改善）</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">外挿能力</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">64Kで微調整したモデルが128Kでも良好な性能</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">短コンテキスト維持</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">元モデルと比較して0.5%未満の低下のみ</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;"><strong style="font-weight:700;">効率性</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#f6f9fc;">従来手法より10倍少ないトークン、2.5倍少ないステップ</td></tr><tr><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;"><strong style="font-weight:700;">モデル公開</strong></td><td style="padding:9px 12px;border:1px solid #e2e8f0;color:#1f2937;font-size:inherit;line-height:inherit;vertical-align:top;background-color:#ffffff;">Llama 2 7B/13Bの64K/128KチェックポイントをHugging Faceで公開</td></tr></tbody></table></div>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">これらの実験結果により、YaRNはRoPEベースモデルのコンテキスト拡張における<strong style="font-weight:700;">事実上の標準手法</strong>として広く認識されるようになりました。<a href="https://github.com/jquesnelle/yarn" style="color:#1d4ed8;text-decoration:underline;text-underline-offset:2px;">YaRN GitHub</a></p>
+<h2 id="sec-38" style="margin:48px 0 22px;padding:12px 18px;border-radius:8px;background-color:#1e3a8a;background-image:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);color:#ffffff;font-size:22px;line-height:1.5;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 6px rgba(30,58,138,.18);scroll-margin-top:80px;">総括</h2>
+<h3 id="sec-39" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">概要</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">YaRNは、RoPE（Rotary Position Embedding）ベースのLLMのコンテキスト長を効率的に拡張する手法です。ICLR 2024に採択され、Pengら（Nous Research）によって2023年8月に提案されました。</p>
+<h3 id="sec-40" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">解決した問題</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">RoPEベースのモデルは学習時のコンテキスト長を超えると性能が急激に劣化します。先行手法のPosition Interpolation（PI）は全次元を一律に圧縮するため高周波情報が失われ、NTK-aware Scalingは最適なパラメータの決定が困難でした。</p>
+<h3 id="sec-41" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">提案手法</h3>
+<ol style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">NTK-by-parts</strong>：波長に基づいてRoPEの次元を3領域に分類し、高周波次元は保持・低周波次元のみを補間する次元別補間戦略</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;"><strong style="font-weight:700;">温度スケーリング</strong>：長文コンテキストでのアテンション・エントロピー増大を抑制し、安定した推論を実現</li></ol>
+<h3 id="sec-42" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">主な実験結果</h3>
+<ul style="margin:.8em 0 1.1em;padding-left:1.6em;font-size:inherit;line-height:inherit;color:inherit;"><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">Llama 2（7B/13B）を4K→128Kに拡張</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">従来手法より10倍少ないトークン、2.5倍少ない学習ステップで達成</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">微調整データ（64K）を超えて128Kまで外挿可能</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">短コンテキストでの性能低下は0.5%未満に留まる</li><li style="margin:.35em 0;font-size:inherit;line-height:inherit;color:inherit;">モデルチェックポイントをHugging Faceで公開</li></ul>
+<h3 id="sec-43" style="margin:40px 0 16px;padding:0 0 7px;border-bottom:2px solid #bfdbfe;color:#1e3a8a;font-size:19px;line-height:1.55;font-weight:700;scroll-margin-top:80px;">意義</h3>
+<p style="margin:0 0 1.15em;font-size:inherit;line-height:inherit;color:inherit;">RoPEの外挿問題に対するコミュニティの試行錯誤を理論的に整理・統合し、実用的な標準手法として完成させた点に価値があります。現在はDeepSeek、Qwenなど多くのオープンモデルで採用されています。</p>
+<h2 id="sec-44" style="margin:48px 0 22px;padding:12px 18px;border-radius:8px;background-color:#1e3a8a;background-image:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);color:#ffffff;font-size:22px;line-height:1.5;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 6px rgba(30,58,138,.18);scroll-margin-top:80px;">関連記事</h2>
+<div data-role="related-articles" style="margin:0;padding:0;">
+<p style="margin:0 0 14px;font-size:13px;line-height:1.8;color:#475569;">この記事と内容が近い過去記事を、ブログ内の記事から自動で選びました。</p>
+<a href="https://yoshishinnze.hatenablog.com/entry/2026/07/31/043000" target="_blank" rel="noopener" data-related-card="1" style="display:block;margin:0 0 12px;padding:14px 16px;border:1px solid #dbeafe;border-left:5px solid #2563eb;border-radius:0 10px 10px 0;background-color:#ffffff;box-shadow:0 1px 2px rgba(15,23,42,.04);text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease;">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;"><span style="display:inline-block;padding:2px 9px;border-radius:999px;background-color:#eff6ff;color:#1e40af;font-size:10.5px;font-weight:700;line-height:1.6;letter-spacing:.06em;">AI</span><span style="font-size:11px;line-height:1.6;color:#64748b;font-weight:600;letter-spacing:.02em;">2026.07.31</span></div>
+<div style="margin:7px 0 0;font-size:15.5px;line-height:1.55;font-weight:700;color:#1e3a8a;">RoPEの特性について実験して性能評価する(1)<span aria-hidden="true" style="color:#2563eb;font-weight:700;"> →</span></div>
+<p style="margin:5px 0 0;font-size:12.5px;line-height:1.7;color:#475569;">本ブログで以前RoPEを論文から読んで説明していました。 そして、最近出てくるLLMは基本、位置エンコーディングはRoPEで実装するというのが標準的になってきました。 RoPE単体の性能にフォーカスしたインターネット記事が少なく(RoP…</p>
+</a>
+<a href="https://yoshishinnze.hatenablog.com/entry/2026/08/06/043000" target="_blank" rel="noopener" data-related-card="1" style="display:block;margin:0 0 12px;padding:14px 16px;border:1px solid #dbeafe;border-left:5px solid #2563eb;border-radius:0 10px 10px 0;background-color:#ffffff;box-shadow:0 1px 2px rgba(15,23,42,.04);text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease;">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;"><span style="display:inline-block;padding:2px 9px;border-radius:999px;background-color:#eff6ff;color:#1e40af;font-size:10.5px;font-weight:700;line-height:1.6;letter-spacing:.06em;">AI</span><span style="font-size:11px;line-height:1.6;color:#64748b;font-weight:600;letter-spacing:.02em;">2026.08.06</span></div>
+<div style="margin:7px 0 0;font-size:15.5px;line-height:1.55;font-weight:700;color:#1e3a8a;">RoPEの特性について実験して性能評価する(2)<span aria-hidden="true" style="color:#2563eb;font-weight:700;"> →</span></div>
+<p style="margin:5px 0 0;font-size:12.5px;line-height:1.7;color:#475569;">先日のRoPEの特性検証のうち1つ目：基本性能の維持（Short-context Robustnessの検証）について扱っていきます。 ですが、通常のBERTレベルでも触れるマシンがないためGoogle Colabで実験できる内容で試行…</p>
+</a>
+<a href="https://yoshishinnze.hatenablog.com/entry/2026/01/18/124440" target="_blank" rel="noopener" data-related-card="1" style="display:block;margin:0 0 12px;padding:14px 16px;border:1px solid #dbeafe;border-left:5px solid #2563eb;border-radius:0 10px 10px 0;background-color:#ffffff;box-shadow:0 1px 2px rgba(15,23,42,.04);text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease;">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;"><span style="display:inline-block;padding:2px 9px;border-radius:999px;background-color:#eff6ff;color:#1e40af;font-size:10.5px;font-weight:700;line-height:1.6;letter-spacing:.06em;">AI</span><span style="font-size:11px;line-height:1.6;color:#64748b;font-weight:600;letter-spacing:.02em;">2026.01.18</span></div>
+<div style="margin:7px 0 0;font-size:15.5px;line-height:1.55;font-weight:700;color:#1e3a8a;">Gated Attentionについて理解する<span aria-hidden="true" style="color:#2563eb;font-weight:700;"> →</span></div>
+<p style="margin:5px 0 0;font-size:12.5px;line-height:1.7;color:#475569;">前回和訳だけだった 「Gated Attention（ゲート付きアテンション）」 について、論文をもう少ししっかりと見てみました。 現論文：https://openreview.net/forum?id=1b7whO4SfY ※以下内容…</p>
+</a>
+<a href="https://yoshishinnze.hatenablog.com/entry/2026/03/12/000000" target="_blank" rel="noopener" data-related-card="1" style="display:block;margin:0 0 12px;padding:14px 16px;border:1px solid #dbeafe;border-left:5px solid #2563eb;border-radius:0 10px 10px 0;background-color:#ffffff;box-shadow:0 1px 2px rgba(15,23,42,.04);text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease;">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;"><span style="display:inline-block;padding:2px 9px;border-radius:999px;background-color:#eff6ff;color:#1e40af;font-size:10.5px;font-weight:700;line-height:1.6;letter-spacing:.06em;">AI</span><span style="font-size:11px;line-height:1.6;color:#64748b;font-weight:600;letter-spacing:.02em;">2026.03.12</span></div>
+<div style="margin:7px 0 0;font-size:15.5px;line-height:1.55;font-weight:700;color:#1e3a8a;">Mamba-2(Mambaの改良モデル)<span aria-hidden="true" style="color:#2563eb;font-weight:700;"> →</span></div>
+<p style="margin:5px 0 0;font-size:12.5px;line-height:1.7;color:#475569;">全開Mambaの続きとなるアーキテクチャMamba-2についてです。 Mamba-2は、初代Mambaの成功を受けて2024年5月に発表された次世代のアーキテクチャです。 一言で言えば、「TransformerとSSM（状態空間モデル）…</p>
+</a>
+<a href="https://yoshishinnze.hatenablog.com/entry/2026/04/30/030000" target="_blank" rel="noopener" data-related-card="1" style="display:block;margin:0 0 12px;padding:14px 16px;border:1px solid #dbeafe;border-left:5px solid #2563eb;border-radius:0 10px 10px 0;background-color:#ffffff;box-shadow:0 1px 2px rgba(15,23,42,.04);text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease;">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;"><span style="display:inline-block;padding:2px 9px;border-radius:999px;background-color:#eff6ff;color:#1e40af;font-size:10.5px;font-weight:700;line-height:1.6;letter-spacing:.06em;">AI</span><span style="font-size:11px;line-height:1.6;color:#64748b;font-weight:600;letter-spacing:.02em;">2026.04.30</span></div>
+<div style="margin:7px 0 0;font-size:15.5px;line-height:1.55;font-weight:700;color:#1e3a8a;">アテンションの計量実用法MiniMax-M1<span aria-hidden="true" style="color:#2563eb;font-weight:700;"> →</span></div>
+<p style="margin:5px 0 0;font-size:12.5px;line-height:1.7;color:#475569;">久しぶりの論文の読解です。 本日はMiniMax-M1という論文です。 因みにMiniMax-M1を発表したのは、中国のAI企業「MiniMax Group Inc.（MiniMax社）」 です。 MiniMax Group Inc.…</p>
+</a>
+<p style="margin:12px 0 0;font-size:11.5px;line-height:1.65;color:#94a3b8;">※ 本文と過去記事のタイトル・概要の類似度による自動選定です。</p>
+</div>
+</div>
+
+<script>
+/*!
+ * hatena_interactive.js
+ * はてなブログの記事本文に貼り付ける、依存ライブラリなしの軽量インタラクション集。
+ *
+ * - 読了プログレスバー
+ * - 解答のクイズモード（ぼかし → クリックで開示、進捗カウンタ）
+ * - コードブロックのコピー
+ * - 目次のスムーズスクロール＋現在地ハイライト
+ * - 見出しクリックでリンクコピー
+ * - VXLAN カプセル化のミニクイズ
+ * - キーボードショートカット（Q / R / T / ?）
+ *
+ * 記事内のスクリプトが使えない場合は、はてなブログの
+ * 「デザイン > カスタマイズ > 記事下」などにこのファイルの中身を貼り付けてください。
+ */
+(function () {
+  "use strict";
+
+  var root = document.querySelector("[data-hatena-article]");
+  if (!root || root.getAttribute("data-enhanced") === "1") return;
+  root.setAttribute("data-enhanced", "1");
+
+  var reduceMotion = false;
+  try {
+    reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch (err) {}
+
+  var STORAGE_KEY = "hatena-quiz:" + location.pathname;
+
+  function clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+  }
+
+  function store(key, value) {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch (err) {}
+  }
+
+  function restore(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch (err) {
+      return null;
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* トースト                                                           */
+  /* ------------------------------------------------------------------ */
+
+  var toastEl = null;
+  var toastTimer = null;
+
+  function toast(message) {
+    if (!toastEl) {
+      toastEl = document.createElement("div");
+      toastEl.setAttribute("role", "status");
+      toastEl.setAttribute("aria-live", "polite");
+      toastEl.style.cssText =
+        "position:fixed;left:50%;bottom:92px;z-index:10000;" +
+        "transform:translateX(-50%) translateY(10px);" +
+        "max-width:min(88vw,440px);padding:10px 18px;border-radius:999px;" +
+        "background:rgba(15,23,42,.94);color:#fff;font-size:13px;" +
+        "line-height:1.65;text-align:center;font-weight:600;" +
+        "box-shadow:0 10px 30px rgba(15,23,42,.32);opacity:0;" +
+        "pointer-events:none;transition:opacity .2s ease,transform .2s ease;" +
+        "font-family:inherit;";
+      document.body.appendChild(toastEl);
+    }
+
+    toastEl.textContent = message;
+    requestAnimationFrame(function () {
+      toastEl.style.opacity = "1";
+      toastEl.style.transform = "translateX(-50%) translateY(0)";
+    });
+
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () {
+      toastEl.style.opacity = "0";
+      toastEl.style.transform = "translateX(-50%) translateY(10px)";
+    }, 2200);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* コピー                                                             */
+  /* ------------------------------------------------------------------ */
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.cssText =
+        "position:fixed;top:-1000px;left:-1000px;opacity:0;";
+      document.body.appendChild(area);
+      area.select();
+      try {
+        var ok = document.execCommand("copy");
+        area.remove();
+        ok ? resolve() : reject(new Error("copy failed"));
+      } catch (err) {
+        area.remove();
+        reject(err);
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 紙吹雪（小さい祝福）                                               */
+  /* ------------------------------------------------------------------ */
+
+  function burst(x, y, count) {
+    if (reduceMotion) return;
+
+    var colors = [
+      "#2563eb",
+      "#22d3ee",
+      "#10b981",
+      "#f59e0b",
+      "#ef4444",
+      "#8b5cf6",
+    ];
+    var layer = document.createElement("div");
+    layer.setAttribute("aria-hidden", "true");
+    layer.style.cssText =
+      "position:fixed;inset:0;z-index:10001;overflow:hidden;" +
+      "pointer-events:none;";
+    document.body.appendChild(layer);
+
+    for (var i = 0; i < (count || 32); i++) {
+      var piece = document.createElement("span");
+      var size = 6 + Math.random() * 7;
+      piece.style.cssText =
+        "position:absolute;left:" +
+        x +
+        "px;top:" +
+        y +
+        "px;width:" +
+        size +
+        "px;height:" +
+        size * 0.55 +
+        "px;border-radius:2px;background:" +
+        colors[i % colors.length] +
+        ";opacity:1;will-change:transform,opacity;";
+      layer.appendChild(piece);
+
+      var angle = Math.random() * Math.PI * 2;
+      var distance = 80 + Math.random() * 230;
+      var dx = Math.cos(angle) * distance;
+      var dy = Math.sin(angle) * distance + 130;
+      var spin = Math.random() * 720 - 360;
+
+      var animation = piece.animate(
+        [
+          { transform: "translate(0,0) rotate(0deg)", opacity: 1 },
+          {
+            transform:
+              "translate(" + dx + "px," + dy + "px) rotate(" + spin + "deg)",
+            opacity: 0,
+          },
+        ],
+        {
+          duration: 1100 + Math.random() * 700,
+          easing: "cubic-bezier(.2,.7,.3,1)",
+          fill: "forwards",
+        }
+      );
+      animation.onfinish = function () {
+        this.cancel();
+      };
+    }
+
+    window.setTimeout(function () {
+      layer.remove();
+    }, 2400);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 読了プログレスバー                                                 */
+  /* ------------------------------------------------------------------ */
+
+  var progressBar = document.createElement("div");
+  progressBar.setAttribute("aria-hidden", "true");
+  progressBar.style.cssText =
+    "position:fixed;top:0;left:0;height:3px;width:0%;z-index:9999;" +
+    "background:linear-gradient(90deg,#1e3a8a,#3b82f6,#22d3ee);" +
+    "box-shadow:0 0 8px rgba(59,130,246,.6);pointer-events:none;" +
+    "transition:width .08s linear;";
+  document.body.appendChild(progressBar);
+
+  function updateProgress() {
+    var rect = root.getBoundingClientRect();
+    var total = rect.height - window.innerHeight;
+    var scrolled = -rect.top;
+    var ratio = total > 0 ? scrolled / total : 1;
+    progressBar.style.width = clamp(ratio, 0, 1) * 100 + "%";
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* フローティング操作パネル                                           */
+  /* ------------------------------------------------------------------ */
+
+  var panel = document.createElement("div");
+  panel.setAttribute("data-role", "controls");
+  panel.style.cssText =
+    "position:fixed;right:14px;bottom:16px;z-index:9998;display:flex;" +
+    "flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;" +
+    "max-width:calc(100vw - 28px);padding:7px;border-radius:18px;" +
+    "background:rgba(255,255,255,.94);border:1px solid #dbeafe;" +
+    "box-shadow:0 12px 32px rgba(15,23,42,.18);font-family:inherit;";
+  document.body.appendChild(panel);
+
+  var BUTTON_STYLE =
+    "appearance:none;border:0;border-radius:999px;padding:7px 12px;" +
+    "font-size:12.5px;font-weight:700;line-height:1;cursor:pointer;" +
+    "background:#eff6ff;color:#1e40af;font-family:inherit;" +
+    "white-space:nowrap;transition:background .15s ease,color .15s ease," +
+    "transform .12s ease;";
+
+  function makeButton(label, title) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    if (title) button.title = title;
+    button.style.cssText = BUTTON_STYLE;
+    button.addEventListener("mouseenter", function () {
+      if (button.getAttribute("aria-pressed") === "true") return;
+      button.style.background = "#dbeafe";
+    });
+    button.addEventListener("mouseleave", function () {
+      if (button.getAttribute("aria-pressed") === "true") return;
+      button.style.background = "#eff6ff";
+    });
+    button.addEventListener("pointerdown", function () {
+      button.style.transform = "scale(.96)";
+    });
+    button.addEventListener("pointerup", function () {
+      button.style.transform = "";
+    });
+    button.addEventListener("pointerleave", function () {
+      button.style.transform = "";
+    });
+    panel.appendChild(button);
+    return button;
+  }
+
+  var quizButton = makeButton("クイズ", "解答を隠して自習モードにする（Q）");
+  var revealButton = makeButton("全表示", "解答をすべて表示する（R）");
+  revealButton.style.display = "none";
+  var counter = document.createElement("span");
+  counter.setAttribute("aria-live", "polite");
+  counter.style.cssText =
+    "padding:0 4px;font-size:12px;font-weight:700;color:#64748b;" +
+    "font-variant-numeric:tabular-nums;display:none;";
+  panel.appendChild(counter);
+
+  var topButton = makeButton("↑", "ページの先頭へ（T）");
+
+  /* ------------------------------------------------------------------ */
+  /* クイズモード                                                       */
+  /* ------------------------------------------------------------------ */
+
+  var answers = Array.prototype.slice.call(
+    root.querySelectorAll('p[data-answer="1"]')
+  );
+  if (!answers.length) {
+    answers = Array.prototype.slice.call(root.querySelectorAll("p")).filter(
+      function (p) {
+        return p.textContent.replace(/^\s+/, "").indexOf("解答：") === 0;
+      }
+    );
+    answers.forEach(function (p) {
+      p.setAttribute("data-answer", "1");
+    });
+  }
+
+  var total = answers.length;
+  var revealed = 0;
+  var quizOn = false;
+  var celebrated = false;
+
+  answers.forEach(function (p, index) {
+    p.setAttribute("data-revealed", "0");
+
+    p.addEventListener("click", function () {
+      if (!quizOn) return;
+      revealAnswer(p);
+    });
+
+    p.addEventListener("keydown", function (event) {
+      if (!quizOn) return;
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        revealAnswer(p);
+      }
+    });
+
+    if (index === 0) {
+      p.setAttribute("data-first-answer", "1");
+    }
+  });
+
+  function updateCounter() {
+    counter.textContent = revealed + " / " + total;
+    if (revealed === total && total > 0) {
+      counter.style.color = "#047857";
+    } else {
+      counter.style.color = "#64748b";
+    }
+  }
+
+  function blurAnswer(p) {
+    p.style.filter = "blur(5px)";
+    p.style.cursor = "zoom-in";
+    p.style.userSelect = "none";
+    p.style.transition = "filter .25s ease";
+    p.style.outline = "1px dashed rgba(16,185,129,.45)";
+    p.style.outlineOffset = "2px";
+    p.setAttribute("aria-label", "解答を表示（クリックまたは Enter）");
+  }
+
+  function unblurAnswer(p) {
+    p.style.filter = "";
+    p.style.cursor = "";
+    p.style.userSelect = "";
+    p.style.outline = "";
+    p.style.outlineOffset = "";
+  }
+
+  function revealAnswer(p) {
+    if (p.getAttribute("data-revealed") === "1") return;
+    p.setAttribute("data-revealed", "1");
+    p.style.filter = "none";
+    p.style.cursor = "pointer";
+    p.style.userSelect = "";
+    p.style.outline = "";
+    p.style.outlineOffset = "";
+    p.setAttribute("aria-label", "解答を表示しました");
+    revealed += 1;
+    updateCounter();
+
+    if (!reduceMotion) {
+      p.animate(
+        [
+          { boxShadow: "0 0 0 0 rgba(16,185,129,.55)" },
+          { boxShadow: "0 0 0 10px rgba(16,185,129,0)" },
+        ],
+        { duration: 620, easing: "ease-out" }
+      );
+    }
+
+    if (quizOn && total > 0 && revealed === total && !celebrated) {
+      celebrated = true;
+      toast("全 " + total + " 問、解答を表示しました。おつかれさまでした！");
+      burst(window.innerWidth / 2, window.innerHeight * 0.36, 40);
+    }
+  }
+
+  function setQuiz(enabled, silent) {
+    quizOn = enabled;
+    celebrated = false;
+
+    quizButton.setAttribute("aria-pressed", enabled ? "true" : "false");
+    quizButton.textContent = enabled ? "クイズ中" : "クイズ";
+    quizButton.style.background = enabled ? "#1e3a8a" : "#eff6ff";
+    quizButton.style.color = enabled ? "#ffffff" : "#1e40af";
+    quizButton.style.boxShadow = enabled
+      ? "0 3px 10px rgba(30,58,138,.32)"
+      : "";
+
+    revealButton.style.display = enabled ? "" : "none";
+    counter.style.display = enabled ? "" : "none";
+
+    revealed = 0;
+    celebrated = false;
+
+    answers.forEach(function (p) {
+      p.setAttribute("data-revealed", "0");
+      if (enabled) {
+        p.setAttribute("tabindex", "0");
+        p.setAttribute("role", "button");
+        blurAnswer(p);
+      } else {
+        p.removeAttribute("tabindex");
+        p.removeAttribute("role");
+        p.removeAttribute("aria-label");
+        unblurAnswer(p);
+      }
+    });
+
+    updateCounter();
+    store(STORAGE_KEY, enabled ? "1" : "0");
+
+    if (enabled && !silent) {
+      toast("クイズモード：解答はクリックで表示（Q で解除）");
+    }
+  }
+
+  quizButton.addEventListener("click", function () {
+    setQuiz(!quizOn);
+  });
+
+  revealButton.addEventListener("click", function () {
+    if (!quizOn) return;
+    answers.forEach(revealAnswer);
+  });
+
+  topButton.addEventListener("click", function () {
+    window.scrollTo({
+      top: 0,
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
+  });
+
+  if (total > 0 && restore(STORAGE_KEY) === "1") {
+    setQuiz(true, true);
+  } else if (total === 0) {
+    quizButton.style.display = "none";
+    revealButton.style.display = "none";
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* コードブロックのコピー                                             */
+  /* ------------------------------------------------------------------ */
+
+  Array.prototype.forEach.call(root.querySelectorAll("pre"), function (pre) {
+    var wrapper = document.createElement("div");
+    wrapper.style.cssText = "position:relative;margin:18px 0 24px;";
+    pre.style.margin = "0";
+    pre.parentNode.insertBefore(wrapper, pre);
+    wrapper.appendChild(pre);
+
+    var button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "コピー";
+    button.title = "このコードをコピー";
+    button.style.cssText =
+      "position:absolute;top:8px;right:8px;z-index:2;appearance:none;" +
+      "border:1px solid rgba(148,163,184,.55);border-radius:6px;" +
+      "padding:4px 10px;font-family:inherit;font-size:11.5px;" +
+      "font-weight:700;line-height:1.5;cursor:pointer;" +
+      "color:#e2e8f0;background:rgba(15,23,42,.72);" +
+      "transition:background .15s ease,color .15s ease;";
+    wrapper.appendChild(button);
+
+    button.addEventListener("click", function () {
+      copyText(pre.innerText)
+        .then(function () {
+          button.textContent = "コピー済み";
+          button.style.background = "#10b981";
+          button.style.borderColor = "#10b981";
+          button.style.color = "#ffffff";
+          window.setTimeout(function () {
+            button.textContent = "コピー";
+            button.style.background = "rgba(15,23,42,.72)";
+            button.style.borderColor = "rgba(148,163,184,.55)";
+            button.style.color = "#e2e8f0";
+          }, 1600);
+        })
+        .catch(function () {
+          toast("コピーできませんでした。手動で選択してください。");
+        });
+    });
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 目次：スムーズスクロール＋現在地ハイライト                         */
+  /* ------------------------------------------------------------------ */
+
+  // 環境によって id が落ちても、目次リンクが動くように補完する
+  Array.prototype.forEach.call(
+    root.querySelectorAll("h2,h3,h4"),
+    function (heading, index) {
+      if (!heading.id) {
+        heading.id = "sec-" + (index + 1);
+      }
+    }
+  );
+
+  var toc = root.querySelector('[aria-label="目次"]');
+  var tocLinks = toc
+    ? Array.prototype.slice.call(toc.querySelectorAll('a[href^="#"]'))
+    : [];
+
+  tocLinks.forEach(function (link) {
+    link.style.padding = "1px 4px";
+    link.style.margin = "0 -4px";
+    link.style.borderRadius = "4px";
+    link.style.transition = "background .15s ease,color .15s ease";
+
+    link.addEventListener("click", function (event) {
+      var id = link.getAttribute("href").slice(1);
+      var target = document.getElementById(id);
+      if (!target) return;
+      event.preventDefault();
+      target.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "start",
+      });
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, "", "#" + id);
+      }
+    });
+  });
+
+  var activeLink = null;
+
+  function updateActiveToc() {
+    if (!tocLinks.length) return;
+
+    var line = window.scrollY + 140;
+    var current = null;
+
+    tocLinks.forEach(function (link) {
+      var id = link.getAttribute("href").slice(1);
+      var heading = document.getElementById(id);
+      if (!heading) return;
+      if (heading.getBoundingClientRect().top + window.scrollY <= line) {
+        current = link;
+      }
+    });
+
+    if (current === activeLink) return;
+
+    if (activeLink) {
+      activeLink.style.background = "";
+      activeLink.style.color = "";
+      activeLink.style.fontWeight = "";
+    }
+
+    activeLink = current;
+
+    if (activeLink) {
+      activeLink.style.background = "#dbeafe";
+      activeLink.style.color = "#1e3a8a";
+      activeLink.style.fontWeight = "700";
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 見出しクリックでリンクをコピー                                     */
+  /* ------------------------------------------------------------------ */
+
+  Array.prototype.forEach.call(
+    root.querySelectorAll("h2[id],h3[id],h4[id]"),
+    function (heading) {
+      heading.style.cursor = "pointer";
+      heading.title = "クリックでこの見出しの URL をコピー";
+
+      heading.addEventListener("click", function () {
+        var selected = window.getSelection
+          ? String(window.getSelection())
+          : "";
+        if (selected.length > 0) return;
+
+        var url =
+          location.origin +
+          location.pathname +
+          location.search +
+          "#" +
+          heading.id;
+
+        copyText(url)
+          .then(function () {
+            toast("見出しリンクをコピーしました");
+          })
+          .catch(function () {
+            toast("コピーできませんでした");
+          });
+      });
+    }
+  );
+
+  /* ------------------------------------------------------------------ */
+  /* VXLAN カプセル化ミニクイズ                                         */
+  /* ------------------------------------------------------------------ */
+
+  (function initPuzzle() {
+    var box = root.querySelector('[data-widget="vxlan-puzzle"]');
+    if (!box) return;
+
+    var chips = Array.prototype.slice.call(
+      box.querySelectorAll("[data-order]")
+    );
+    var slotRow = box.querySelector('[data-role="slots"]');
+    var status = box.querySelector('[data-role="status"]');
+    var resetButton = box.querySelector('[data-role="reset"]');
+    var hintButton = box.querySelector('[data-role="hint"]');
+    var hintText = box.querySelector('[data-role="hint-text"]');
+    if (!chips.length || !slotRow) return;
+
+    var picked = [];
+    var checked = false;
+
+    function chipBaseStyle(chip) {
+      chip.disabled = false;
+      chip.style.opacity = "";
+      chip.style.cursor = "pointer";
+      chip.style.transform = "";
+      chip.style.background = "#ffffff";
+      chip.style.color = "#1e3a8a";
+    }
+
+    function render() {
+      slotRow.innerHTML = "";
+
+      for (var i = 0; i < 4; i++) {
+        var slot = document.createElement("span");
+        slot.style.cssText =
+          "display:inline-flex;align-items:center;justify-content:center;" +
+          "min-width:92px;min-height:36px;padding:6px 10px;" +
+          "border-radius:8px;border:1px dashed #93c5fd;" +
+          "background:#f8fafc;color:#1e3a8a;font-size:12px;" +
+          "font-weight:700;text-align:center;line-height:1.35;" +
+          "transition:background .15s ease,border-color .15s ease;";
+
+        var chip = picked[i];
+
+        if (chip) {
+          slot.textContent = chip.textContent;
+
+          if (checked) {
+            var good = Number(chip.getAttribute("data-order")) === i + 1;
+            slot.style.borderStyle = "solid";
+            slot.style.borderColor = good ? "#10b981" : "#ef4444";
+            slot.style.background = good ? "#ecfdf5" : "#fef2f2";
+            slot.style.color = good ? "#065f46" : "#991b1b";
+          } else {
+            slot.style.borderStyle = "solid";
+            slot.style.borderColor = "#60a5fa";
+            slot.style.background = "#dbeafe";
+          }
+        } else {
+          slot.textContent = "？";
+        }
+
+        slotRow.appendChild(slot);
+
+        if (i < 3) {
+          var arrow = document.createElement("span");
+          arrow.textContent = "→";
+          arrow.setAttribute("aria-hidden", "true");
+          arrow.style.cssText =
+            "color:#93c5fd;font-size:12px;font-weight:700;";
+          slotRow.appendChild(arrow);
+        }
+      }
+    }
+
+    function check() {
+      checked = true;
+      var ok = picked.every(function (chip, index) {
+        return Number(chip.getAttribute("data-order")) === index + 1;
+      });
+
+      render();
+
+      if (ok) {
+        status.textContent =
+          "正解！外側から IPv4 → UDP → VXLAN → イーサネットフレームの順です。";
+        status.style.color = "#047857";
+        chips.forEach(function (chip) {
+          chip.disabled = true;
+          chip.style.cursor = "default";
+        });
+        var rect = box.getBoundingClientRect();
+        burst(rect.left + rect.width / 2, rect.top + 40, 18);
+      } else {
+        status.textContent =
+          "おしい！外側（トンネルの入口）から順番に選び直してみましょう。";
+        status.style.color = "#b91c1c";
+      }
+    }
+
+    chips.forEach(function (chip) {
+      chipBaseStyle(chip);
+
+      chip.addEventListener("click", function () {
+        if (chip.disabled || picked.length >= 4) return;
+
+        picked.push(chip);
+        chip.disabled = true;
+        chip.style.opacity = ".35";
+        chip.style.cursor = "default";
+        chip.style.transform = "scale(.97)";
+        chip.style.background = "#e2e8f0";
+        chip.style.color = "#64748b";
+
+        checked = false;
+        status.textContent = "";
+        render();
+
+        if (picked.length === 4) check();
+      });
+    });
+
+    if (resetButton) {
+      resetButton.addEventListener("click", function () {
+        picked = [];
+        checked = false;
+        status.textContent = "";
+        chips.forEach(chipBaseStyle);
+        render();
+      });
+    }
+
+    if (hintButton && hintText) {
+      hintButton.addEventListener("click", function () {
+        var shown = hintText.style.display !== "none";
+        hintText.style.display = shown ? "none" : "";
+        hintButton.textContent = shown ? "ヒント" : "ヒントを隠す";
+      });
+    }
+
+    render();
+  })();
+
+  /* ------------------------------------------------------------------ */
+  /* 関連記事カード                                                     */
+  /* ------------------------------------------------------------------ */
+
+  (function setupRelatedCards() {
+    var cards = root.querySelectorAll("[data-related-card]");
+    if (!cards.length) return;
+
+    function activate(card) {
+      if (!reduceMotion) {
+        card.style.transform = "translateY(-2px)";
+      }
+      card.style.boxShadow = "0 10px 24px rgba(30,58,138,.16)";
+      card.style.backgroundColor = "#f8fbff";
+    }
+
+    function deactivate(card) {
+      card.style.transform = "";
+      card.style.boxShadow = "";
+      card.style.backgroundColor = "";
+    }
+
+    Array.prototype.forEach.call(cards, function (card) {
+      card.addEventListener("mouseenter", function () {
+        activate(card);
+      });
+      card.addEventListener("mouseleave", function () {
+        deactivate(card);
+      });
+      card.addEventListener("focus", function () {
+        activate(card);
+      });
+      card.addEventListener("blur", function () {
+        deactivate(card);
+      });
+    });
+  })();
+
+  /* ------------------------------------------------------------------ */
+  /* キーボードショートカット                                           */
+  /* ------------------------------------------------------------------ */
+
+  document.addEventListener("keydown", function (event) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+    var target = event.target;
+    if (
+      target &&
+      (target.isContentEditable ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+    ) {
+      return;
+    }
+
+    var key = event.key.toLowerCase();
+
+    if (key === "q" || key === "Q") {
+      if (total === 0) return;
+      event.preventDefault();
+      setQuiz(!quizOn);
+    } else if (key === "r") {
+      if (!quizOn) return;
+      event.preventDefault();
+      answers.forEach(revealAnswer);
+    } else if (key === "t") {
+      event.preventDefault();
+      window.scrollTo({
+        top: 0,
+        behavior: reduceMotion ? "auto" : "smooth",
+      });
+    } else if (event.key === "?") {
+      event.preventDefault();
+      toast("Q: クイズ切替 / R: 解答を全表示 / T: 先頭へ / 見出しクリック: リンクをコピー");
+    }
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* スクロールイベント                                                 */
+  /* ------------------------------------------------------------------ */
+
+  var ticking = false;
+
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function () {
+      ticking = false;
+      updateProgress();
+      updateActiveToc();
+    });
+  }
+
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll);
+  onScroll();
+})();
+</script>
