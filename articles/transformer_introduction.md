@@ -1,5 +1,5 @@
 ---
-title: "Transformerとは何か？初心者向けにゼロからやさしく解説"
+title: "Transformerとは何か？やさしく解説してみれるかトライします"
 emoji: "🏗️"
 type: "tech" # tech: 技術記事 / idea: アイデア記事
 topics: ["llm", "transformer", "attention", "deep-learning", "ai"]
