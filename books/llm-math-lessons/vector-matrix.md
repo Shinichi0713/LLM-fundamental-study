@@ -60,7 +60,16 @@ $$
 \mathbf{y} = W\mathbf{x}
 $$
 
-$W$ が $m \times d$ 行列、$\mathbf{x}$ が $d$ 次元ベクトルなら、結果 $\mathbf{y}$ は $m$ 次元ベクトルになります。
+$W \in \mathbb{R}^{m \times d}$、$\mathbf{x} \in \mathbb{R}^{d}$ とすると、結果は $\mathbf{y} \in \mathbb{R}^{m}$ になります。
+
+$$
+\underbrace{W}_{m \times d}\;
+\underbrace{\mathbf{x}}_{d \times 1}
+=
+\underbrace{\mathbf{y}}_{m \times 1}
+$$
+
+shape の対応は「**左の行列の列数 = 右の行列の行数**」で決まります。また $\mathbf{y}$ の各成分は、$W$ の各行と $\mathbf{x}$ の内積になっています（内積は第4章で扱います）。
 
 ### 具体例
 
@@ -102,7 +111,7 @@ $$
 \mathbf{v} = W_V \mathbf{x}
 $$
 
-これは第7章で扱う Attention の Q, K, V です。  
+これは第9章で扱う Attention の Q, K, V です。  
 ポイントは、**同じ入力から、目的の違う表現を行列で作り分ける** ところにあります。
 
 ## バッチと行列積
@@ -132,10 +141,81 @@ LLM のコードを読むときは、数式以上に **shape** が手がかり�
 たとえば入力テンソルは $(B, n, d_{model})$ の形を持ちます。  
 計算でエラーが出たとき、多くは「意味」ではなく「形の不一致」が原因です。
 
+## 手計算をコードで検証する
+
+```python
+import numpy as np
+
+# 具体例の手計算結果: y = Wx = [4, -1, 7]
+W = np.array([[1, 2],
+              [0, -1],
+              [3, 1]])          # (3, 2)
+x = np.array([2, 1])            # (2,)
+
+y = W @ x
+assert y.shape == (3,)                    # (3,2) @ (2,) -> (3,)
+assert np.array_equal(y, [4, -1, 7])     # 手計算と一致
+
+# バッチ版: トークン2個をまとめて変換
+X = np.array([[2, 1],
+              [0, 3]])          # (2, 2) = (n, d)
+Y = X @ W.T                    # (2,2) @ (2,3) -> (2, 3)
+assert Y.shape == (2, 3)
+assert np.array_equal(Y[0], y)  # 1行目は手計算と同一
+print(Y)
+# [[ 4 -1  7]
+#  [ 6 -3  3]]
+```
+
+数式の shape とコードの shape を毎回突き合わせる習慣は、「式は合っているのに実装が動かない」という状況を防ぐ最短ルートです。
+
 ## まとめ
 
 - トークンの意味はベクトルとして表現される
 - 行列はベクトルを別の表現へ変換する線形変換
 - LLM の重要部品（Q/K/V、FFN、出力層）は線形変換の組み合わせでできている
 
-次章では、2つのベクトルが「どれくらい似ているか」を測る内積を見ていきます。
+次章では、このベクトルを「数のID」から作る仕組みであるトークナイザと埋め込みを見ていきます。
+
+## 演習
+
+「手計算 → コードで検証」の順で解いてみましょう。
+
+**問1（手計算）** 次の行列とベクトルの積を求めよ。
+
+$$
+W = \begin{bmatrix} 2 & -1 \\ 0 & 3 \end{bmatrix},\quad
+\mathbf{x} = \begin{bmatrix} 1 \\ 2 \end{bmatrix}
+$$
+
+**問2（shape）** $X \in \mathbb{R}^{32 \times 768}$ に $W \in \mathbb{R}^{3072 \times 768}$ を掛けるとします（LLM の FFN 第1層）。$Y = XW^\top$ の shape は？また $Y$ の要素数と、float32（1要素4バイト）で必要なメモリは？
+
+**問3（コード）** 問1の答えを `assert` で確かめる Python コードを書き、実行せよ。
+
+:::details 解答
+
+**問1**
+
+$$
+W\mathbf{x} =
+\begin{bmatrix} 2\cdot1 + (-1)\cdot2 \\ 0\cdot1 + 3\cdot2 \end{bmatrix}
+= \begin{bmatrix} 0 \\ 6 \end{bmatrix}
+$$
+
+**問2**
+
+$Y \in \mathbb{R}^{32 \times 3072}$。要素数は $32 \times 3072 = 98{,}304$、float32 なら $98{,}304 \times 4 = 393{,}216$ バイト（約 0.38 MB）です。
+
+**問3**
+
+```python
+import numpy as np
+
+W = np.array([[2, -1],
+              [0, 3]])
+x = np.array([1, 2])
+assert np.array_equal(W @ x, [0, 6])
+print(W @ x)   # [0 6]
+```
+
+:::
