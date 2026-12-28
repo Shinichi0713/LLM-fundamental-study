@@ -31,9 +31,13 @@ $$
 - 分散 $\sigma^2$ はばらつきの大きさ
 - 標準偏差 $\sigma$ は分散の平方根
 
+:::message
+実装では注意が必要です。PyTorch の `x.var()` は既定で分母 $1/(d-1)$ の**不偏分散**を返し、教科書の式（分母 $1/d$）と値が変わります。本書の式に合わせるには `x.var(unbiased=False)` を使います。
+:::
+
 ## LayerNorm の式
 
-LayerNorm は、1つのトークンの特徴ベクトル内で正規化します。
+LayerNorm は、1つのトークンの特徴ベクトル内で正規化します。入力が $X \in \mathbb{R}^{B \times n \times d}$（バッチ・系列・特徴）のとき、正規化が行われるのは**最後の軸 $d$ のみ**です。$B$ や $n$ は関係ありません。
 
 $$
 \hat{x}_i = \frac{x_i - \mu}{\sqrt{\sigma^2 + \epsilon}}
@@ -70,6 +74,26 @@ $$
 $$
 
 値の中心とスケールがそろいました。
+
+```python
+import torch
+
+x = torch.tensor([2.0, 4.0, 6.0, 8.0])
+
+# 教科書の式どおり（分母 1/d）には unbiased=False を指定する
+mu = x.mean()
+var = x.var(unbiased=False)
+assert torch.allclose(mu, torch.tensor(5.0))
+assert torch.allclose(var, torch.tensor(5.0))
+
+normalized = (x - mu) / torch.sqrt(var + 1e-5)
+# 手計算した例
+assert torch.allclose(normalized,
+                      torch.tensor([-1.342, -0.447, 0.447, 1.342]),
+                      atol=1e-3)
+assert abs(normalized.mean()) < 1e-6                     # 平均0
+assert abs(normalized.var(unbiased=False) - 1.0) < 1e-3  # 分散1
+```
 
 ## BatchNorm との違い
 
@@ -124,7 +148,7 @@ LayerNorm が効く理由は「魔法」ではなく、計算のスケールを�
 - 勾配は層をまたぐ積で爆発・消失しやすい
 - 正規化はこれらのスケールを管理しやすくする
 
-第4章のソフトマックス安定化、第5章の勾配の話とつながるポイントです。
+第5章のソフトマックス安定化、第6章の勾配の話とつながるポイントです。
 
 ## まとめ
 
@@ -133,4 +157,46 @@ LayerNorm が効く理由は「魔法」ではなく、計算のスケールを�
 - 残差接続と組み合わせることで深い Transformer を学習しやすくする
 - RMSNorm などの派生も実用で広く使われている
 
-次章では、学習済み LLM の性能を測る代表指標であるパープレキシティを見ていきます。
+次章では、ここまでの部品（Attention・FFN・正規化・残差）を1つのモデルに組み立てます。
+
+## 演習
+
+**問1（手計算）** $\mathbf{x} = [1, 3, 5]$ の平均・分散・標準偏差を求め、正規化したベクトルを計算せよ（$\sqrt{8/3} \approx 1.633$ を使ってよい）。
+
+**問2（コード）** 問1を `assert` で確かめ、$\gamma = 2, \beta = 1$ を適用した結果も計算せよ。
+
+**問3（思考）** LayerNorm の式から $\epsilon$ を取り除いた場合、どんな入力で計算が壊れるか説明せよ。
+
+:::details 解答
+
+**問1**
+
+$\mu = (1 + 3 + 5)/3 = 3$、分散は $\{(1-3)^2 + 0 + (5-3)^2\}/3 = 8/3 \approx 2.667$、$\sigma \approx 1.633$。
+
+$$
+\hat{\mathbf{x}} = \frac{[1, 3, 5] - 3}{1.633} \approx [-1.225,\ 0,\ 1.225]
+$$
+
+**問2**
+
+```python
+import torch
+
+x = torch.tensor([1.0, 3.0, 5.0])
+mu = x.mean()
+var = x.var(unbiased=False)          # 教科書は分母 1/d
+assert torch.allclose(mu, torch.tensor(3.0))
+assert torch.allclose(var, torch.tensor(8 / 3), atol=1e-6)
+
+norm = (x - mu) / torch.sqrt(var + 1e-5)
+assert torch.allclose(norm, torch.tensor([-1.225, 0.0, 1.225]), atol=1e-3)
+
+y = 2 * norm + 1                     # γ=2, β=1
+assert torch.allclose(y, torch.tensor([-1.449, 1.0, 3.449]), atol=1e-3)
+```
+
+**問3**
+
+全要素が同じ値の入力（例: $[5, 5, 5]$）では分散が $0$ になり、$(x_i - \mu)/\sqrt{0 + \epsilon}$ の $\epsilon$ が無いと $0/0$ で NaN が出ます。$\epsilon$ はこの除算を防ぐための保険です。
+
+:::

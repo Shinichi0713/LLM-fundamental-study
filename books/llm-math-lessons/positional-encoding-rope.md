@@ -58,6 +58,8 @@ $$
 \mathbf{q}_m = R(m\theta)\mathbf{q},\quad \mathbf{k}_n = R(n\theta)\mathbf{k}
 $$
 
+ここで $\mathbf{q}, \mathbf{k} \in \mathbb{R}^2$、$R(\theta) \in \mathbb{R}^{2 \times 2}$ です。実際のモデルでは $d$ 次元ベクトルを2次元ずつのペアに分けて適用します（後述「多次元への拡張」）。
+
 ## なぜ回転が効くのか
 
 Attention のスコアは内積でした。RoPE を入れた内積を見ると、
@@ -142,6 +144,30 @@ def apply_rope(x, cos, sin):
     return x * cos + rotated * sin
 ```
 
+回転の性質は次のコードで確認できます。
+
+```python
+import torch
+
+def rotation(theta):
+    c, s = torch.cos(theta), torch.sin(theta)
+    return torch.tensor([[c, -s],
+                         [s,  c]])
+
+theta = torch.tensor(0.7)
+R = rotation(theta)
+x = torch.tensor([1.0, 0.0])
+
+# 1) 回転は長さを変えない（直交行列）
+assert torch.allclose((R @ x).norm(), x.norm(), atol=1e-5)
+
+# 2) R(a)^T R(b) = R(b-a)
+#    → 内積 q_m^T k_n が絶対位置ではなく相対位置 n-m に依存する根拠
+a, b = torch.tensor(1.3), torch.tensor(2.1)
+assert torch.allclose(rotation(a).T @ rotation(b),
+                      rotation(b - a), atol=1e-5)
+```
+
 実際のライブラリ実装は shape 管理やキャッシュ最適化が入りますが、数学の核はこの回転です。
 
 ## RoPE スケーリング（長文対応）
@@ -165,3 +191,59 @@ RoPE は学習時の長さを大きく超えると性能が落ちることがあ
 - 長文対応では RoPE スケーリングが使われる
 
 次章では、学習を安定させる正規化（特に LayerNorm）の数学を扱います。
+
+## 演習
+
+**問1（手計算）** ベクトル $[1, 0]$ を角度 $90^\circ$ 回転させた結果と、そのノルムを求めよ。
+
+**問2（手計算）** $R(90^\circ)R(90^\circ)$ を行列積で計算し、$R(180^\circ)$ と一致することを確かめよ。
+
+**問3（コード）** $R(\theta)^\top R(\theta) = I$ と、$R(a)^\top R(b) = R(b-a)$ を `assert` で確かめよ。
+
+**問4（思考）** $\theta_i = 10000^{-2i/d}$ で次元ごとに異なる回転速度を設定する理由を説明せよ。
+
+:::details 解答
+
+**問1**
+
+$$
+R(90^\circ)\begin{bmatrix} 1 \\ 0 \end{bmatrix}
+= \begin{bmatrix} 0 & -1 \\ 1 & 0 \end{bmatrix}
+\begin{bmatrix} 1 \\ 0 \end{bmatrix}
+= \begin{bmatrix} 0 \\ 1 \end{bmatrix}
+$$
+
+ノルムは回転の前後とも $\sqrt{1^2 + 0^2} = 1$ です（直交行列は長さを変えない）。
+
+**問2**
+
+$$
+R(90^\circ)^2 =
+\begin{bmatrix} 0 & -1 \\ 1 & 0 \end{bmatrix}^2
+= \begin{bmatrix} -1 & 0 \\ 0 & -1 \end{bmatrix}
+= R(180^\circ)
+$$
+
+**問3**
+
+```python
+import torch
+
+def rotation(theta):
+    c, s = torch.cos(theta), torch.sin(theta)
+    return torch.tensor([[c, -s], [s, c]])
+
+theta = torch.tensor(0.7)
+assert torch.allclose(rotation(theta).T @ rotation(theta),
+                      torch.eye(2), atol=1e-5)
+
+a, b = torch.tensor(1.3), torch.tensor(2.1)
+assert torch.allclose(rotation(a).T @ rotation(b),
+                      rotation(b - a), atol=1e-5)
+```
+
+**問4**
+
+$i$ が小さい次元ほど速く回転し（短い位置差に敏感）、$i$ が大きい次元ほどゆっくり回転します（長い位置差を表現）。1つのモデルの中で近い位置関係と遠い位置関係の両方を扱える、多スケールな位置表現になります。
+
+:::

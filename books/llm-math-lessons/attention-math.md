@@ -65,6 +65,8 @@ $$
 O = AV
 $$
 
+shape は $A \in \mathbb{R}^{n \times n}$、$V \in \mathbb{R}^{n \times d_v}$ なので $O \in \mathbb{R}^{n \times d_v}$ です。
+
 各トークンの出力は、Value ベクトルの重み付き平均になります。
 
 $$
@@ -104,6 +106,18 @@ $$
 
 3行目は $[1,1,2]$ で、自分自身（3番目）と最も類似度が高くなっています。  
 これをスケーリングしてソフトマックスに通すと、3番目のトークンは自分自身に強く注意しつつ他も参照する重みになります。
+
+```python
+import torch
+
+Q = torch.tensor([[1.0, 0.0],
+                  [0.0, 1.0],
+                  [1.0, 1.0]])
+# 手計算したスコア行列と一致することを確認
+assert torch.equal(Q @ Q.T, torch.tensor([[1.0, 0.0, 1.0],
+                                          [0.0, 1.0, 1.0],
+                                          [1.0, 1.0, 2.0]]))
+```
 
 ## Multi-Head Attention
 
@@ -163,6 +177,22 @@ def scaled_dot_product_attention(Q, K, V, mask=None):
     weights = F.softmax(scores, dim=-1)  # 注意重み
     output = weights @ V                  # 重み付き和
     return output, weights
+
+# --- shape と性質の検証 ---
+B, H, n, d_k, d_v = 2, 4, 6, 8, 8
+Q = torch.randn(B, H, n, d_k)
+K = torch.randn(B, H, n, d_k)
+V = torch.randn(B, H, n, d_v)
+
+out, w = scaled_dot_product_attention(Q, K, V)
+assert out.shape == (B, H, n, d_v)   # (B,H,n,n) @ (B,H,n,d_v)
+assert w.shape == (B, H, n, n)
+assert torch.allclose(w.sum(-1), torch.ones(B, H, n), atol=1e-6)  # 行の合計は1
+
+# 因果マスク: 未来方向の重みが必ず0になる
+causal = torch.tril(torch.ones(n, n)).bool()
+_, w_masked = scaled_dot_product_attention(Q, K, V, mask=causal)
+assert torch.all(w_masked.triu(diagonal=1) == 0)
 ```
 
 この短い関数の中に、内積・スケーリング・ソフトマックス・重み付き和がすべて入っています。
@@ -175,3 +205,68 @@ def scaled_dot_product_attention(Q, K, V, mask=None):
 - Multi-Head により複数の関係を同時に捉えられる
 
 次章では、Attention だけでは分からない「順序」を与える位置エンコーディングと RoPE を見ていきます。
+
+## 演習
+
+**問1（手計算）** 2トークン・$d_k = 2$ で考える。
+
+$$
+Q = \begin{bmatrix} 1 & 0 \\ 0 & 1 \end{bmatrix},\quad
+K = \begin{bmatrix} 1 & 0 \\ 1 & 1 \end{bmatrix}
+$$
+
+$S = QK^\top$ を求め、$\sqrt{d_k} = \sqrt{2} \approx 1.414$ で割ってから各行のソフトマックスを取りよ。
+
+**問2（shape）** $d_{model} = 4096$、ヘッド数 $H = 32$ の Multi-Head Attention で、バッチ $B$・系列長 $n$ のときの $Q, K, V$ とスコア行列の shape を答えよ。
+
+**問3（コード）** 注意重みの行の合計が1になること、因果マスクで未来の重みが0になることを `assert` で確かめよ。
+
+**問4（思考）** スコアに $\sqrt{d_k}$ で割る理由を、「内積の分散」と「ソフトマックスの飽和」の言葉で説明せよ。
+
+:::details 解答
+
+**問1**
+
+$$
+S = QK^\top = \begin{bmatrix} 1 & 1 \\ 0 & 1 \end{bmatrix}
+$$
+
+$\sqrt{2}$ で割ると $\begin{bmatrix} 0.707 & 0.707 \\ 0 & 0.707 \end{bmatrix}$。
+
+- 1行目: 2つが等しいので $[0.500,\ 0.500]$
+- 2行目: $\dfrac{1}{1 + e^{0.707}} \approx 0.330$、$\dfrac{e^{0.707}}{1 + e^{0.707}} \approx 0.670$
+
+$$
+A \approx \begin{bmatrix} 0.500 & 0.500 \\ 0.330 & 0.670 \end{bmatrix}
+$$
+
+**問2**
+
+- $Q, K, V \in \mathbb{R}^{B \times 32 \times n \times 128}$（$d_k = 4096 / 32 = 128$）
+- スコア $S \in \mathbb{R}^{B \times 32 \times n \times n}$
+
+**問3**
+
+```python
+import torch
+import torch.nn.functional as F
+import math
+
+B, H, n, d_k = 1, 2, 4, 8
+Q = torch.randn(B, H, n, d_k)
+K = torch.randn(B, H, n, d_k)
+V = torch.randn(B, H, n, d_k)
+
+scores = Q @ K.transpose(-2, -1) / math.sqrt(d_k)
+scores = scores.masked_fill(torch.tril(torch.ones(n, n)) == 0, float("-inf"))
+A = F.softmax(scores, dim=-1)
+
+assert torch.allclose(A.sum(-1), torch.ones(B, H, n), atol=1e-6)  # 行の合計は1
+assert torch.all(A.triu(diagonal=1) == 0)                         # 未来への重みは0
+```
+
+**問4**
+
+成分が平均0・分散1程度なら、$d_k$ 個の積の和である内積の分散はおよそ $d_k$ に比例します。$\sqrt{d_k}$ で割れば分散は1程度に収まります。放っておくとソフトマックスの入力が極端な値になり、分布はほぼ one-hot に飽和して勾配が0に近づき、学習が進まなくなります。
+
+:::

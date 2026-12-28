@@ -31,6 +31,58 @@ $$
 
 LLM の最後の層は、このルールを満たす分布を作る必要があります。
 
+## 条件付き確率 ― LLM が扱う確率の正体
+
+LLM が返すのは「文脈が与えられたときの次のトークンの確率」つまり **条件付き確率** $P(B \mid A)$ です。定義は
+
+$$
+P(B \mid A) = \frac{P(A \cap B)}{P(A)}
+$$
+
+「A が起きた中での B の割合」です。組み合わせの確率は
+
+$$
+P(A \cap B) = P(B \mid A)\, P(A)
+$$
+
+と書けます。これを連鎖させると、系列全体の確率になります（第7章の損失につながる式）。
+
+$$
+P(w_1, \ldots, w_T) = \prod_{t=1}^{T} P(w_t \mid w_1, \ldots, w_{t-1})
+$$
+
+### ベイズの定理
+
+条件付き確率は「見方を変えられます」。
+
+$$
+P(A \mid B) = \frac{P(B \mid A)\, P(A)}{P(B)}
+$$
+
+左辺（$B$ が起きたときの $A$）を、右辺（$A$ なら $B$ の確からしさ × $A$ の起こりやすさ）で表したもので、**事後確率 = 尤度 × 事前確率 ÷ 証拠** と読みます。
+
+### 数値例
+
+- $P(\text{雨}) = 0.3$（事前）
+- $P(\text{曇} \mid \text{雨}) = 0.8$（雨の日に曇る割合）
+- $P(\text{曇}) = 0.5$
+
+$$
+P(\text{雨} \mid \text{曇})
+= \frac{0.8 \times 0.3}{0.5} = 0.48
+$$
+
+曇った日に雨の確率は、雨の日の曇りやすさと元の雨の頻度から48%と求まります。
+
+```python
+assert abs(0.8 * 0.3 / 0.5 - 0.48) < 1e-12   # 手計算と一致
+# 条件付き確率は必ず0〜1、事後確率の合計は1
+assert 0 <= 0.48 <= 1
+assert abs(0.48 + 0.52) == 1                  # 曇った日に晴れる確率は 0.52
+```
+
+LLM はこの「$A$ = それまでのトークン列、$B$ = 次のトークン」という対応を、ニューラルネットで直接近似しています。
+
 ## ロジット（logits）とは
 
 モデルの最終層は、各トークンに対する生のスコアを出します。これを **ロジット** と呼びます。
@@ -38,6 +90,8 @@ LLM の最後の層は、このルールを満たす分布を作る必要があ�
 $$
 \mathbf{z} = (z_1, z_2, \ldots, z_n)
 $$
+
+LLM ではこの $n$ は **語彙数** $|V|$ です（GPT-2 なら 50,257）。実装では logits は `(batch, seq_len, |V|)` という shape のテンソルで、ソフトマックスは**最後の軸**に対して適用されます。
 
 ロジットは実数で、負の値も大きな値も取りえます。そのままでは確率として扱えないため、ソフトマックスで変換します。
 
@@ -90,9 +144,20 @@ import torch.nn.functional as F
 
 logits = torch.tensor([2.0, 1.0, 0.1])
 
-print(F.softmax(logits / 1.0, dim=0))  # 通常
-print(F.softmax(logits / 0.5, dim=0))  # 低温: さらに尖る
+# 手計算した例: [0.659, 0.242, 0.099]
+p = F.softmax(logits, dim=0)
+assert torch.allclose(p, torch.tensor([0.659, 0.242, 0.099]), atol=1e-3)
+assert torch.isclose(p.sum(), torch.tensor(1.0))   # 確率の合計は1
+
+# 温度 T=0.5 で logits は [4, 2, 0.2] になり、先頭が 0.864 まで尖る
+assert torch.allclose(F.softmax(logits / 0.5, dim=0)[0],
+                      torch.tensor(0.864), atol=1e-3)
 print(F.softmax(logits / 2.0, dim=0))  # 高温: なだらか
+
+# 全体に同じ定数を足しても分布は変わらない
+# （実装が最大値を引いているため。数値安定化の根拠）
+assert torch.allclose(F.softmax(logits, dim=0),
+                      F.softmax(logits + 1000, dim=0), atol=1e-4)
 ```
 
 ## 数値安定性の工夫
@@ -129,3 +194,60 @@ $$
 - Attention でもソフトマックスが「注目度」の分布を作る
 
 次章では、モデルがどうやってこの確率を改善していくのか、学習の数学（微分と勾配）に進みます。
+
+## 演習
+
+**問1（手計算）** $\mathbf{z} = [1, 0, 0]$ のソフトマックスを求めよ（$e^1 \approx 2.718$ を使ってよい）。
+
+**問2（手計算）** 問1の logits に温度 $T = 0.5$ を適用した分布を求めよ。
+
+**問3（コード）** 問1・問2の答えを `assert` で確かめ、どちらの分布も合計が1であることを確認せよ。
+
+**問4（手計算）** $P(\text{雨}) = 0.2$、$P(\text{曇} \mid \text{雨}) = 0.9$、$P(\text{曇}) = 0.45$ のとき、ベイズの定理で $P(\text{雨} \mid \text{曇})$ を求めよ。
+
+:::details 解答
+
+**問1**
+
+分母は $e^1 + e^0 + e^0 = 2.718 + 1 + 1 = 4.718$ なので、
+
+$$
+\mathrm{softmax}([1, 0, 0]) \approx [0.577,\ 0.212,\ 0.212]
+$$
+
+**問2**
+
+$T = 0.5$ なら $\mathbf{z}/T = [2, 0, 0]$、分母は $e^2 + 1 + 1 = 7.389 + 2 = 9.389$ です。
+
+$$
+[0.787,\ 0.107,\ 0.107]
+$$
+
+温度を下げるほど最大値の確率が高くなります（問1の 0.577 → 0.787）。
+
+**問3**
+
+```python
+import torch
+import torch.nn.functional as F
+
+z = torch.tensor([1.0, 0.0, 0.0])
+
+p1 = F.softmax(z, dim=0)
+assert torch.allclose(p1, torch.tensor([0.577, 0.212, 0.212]), atol=1e-3)
+assert torch.isclose(p1.sum(), torch.tensor(1.0))
+
+p2 = F.softmax(z / 0.5, dim=0)
+assert torch.allclose(p2, torch.tensor([0.787, 0.107, 0.107]), atol=1e-3)
+assert torch.isclose(p2.sum(), torch.tensor(1.0))
+```
+
+**問4**
+
+$$
+P(\text{雨} \mid \text{曇})
+= \frac{P(\text{曇} \mid \text{雨})\, P(\text{雨})}{P(\text{曇})}
+= \frac{0.9 \times 0.2}{0.45} = 0.4
+$$
+
+:::
