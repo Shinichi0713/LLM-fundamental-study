@@ -33,7 +33,6 @@ $W^{(l)}$ の最大固有値を $\lambda_{\max}^{(l)}$ とすると、出力の�
 2. **勾配の健康な流れ**：極端な値が抑制され、勾配が適度な大きさを保つ
 3. **正則化効果**：バッチ正規化ではミニバッチの統計量に依存することで間接的な正則化が働く
 
----
 
 ## 2. バッチ正規化（Batch Normalization）
 
@@ -105,7 +104,6 @@ $$
 
 バッチサイズが小さい場合、ミニバッチ統計量の推定が不正確になります。また、系列データ（RNN、Transformer）では各時刻の統計量が異なるため、バッチ次元で正規化すると系列間の依存関係を破壊する可能性があります。これが LLM で BatchNorm が使われにくい理由です。
 
----
 
 ## 3. レイヤー正規化（Layer Normalization）
 
@@ -177,7 +175,6 @@ $$
 E[\hat{x}_j] = 0, \quad \mathrm{Var}[\hat{x}_j] = 1
 $$
 
----
 
 ## 4. RMSNorm（Root Mean Square Layer Normalization）
 
@@ -199,7 +196,6 @@ $$
 
 LayerNorm は $\mathbf{x}$ を平均 0 にシフトしてからスケーリングしますが、RMSNorm はシフトを省略します。入力が既に平均 0 近辺にある場合（例えば、注意機構の出力）、シフトの効果は限定的です。
 
----
 
 ## 5. 残差接続（Skip Connection）
 
@@ -257,7 +253,6 @@ $$
 
 Pre-LN は勾配の流れがより直接的で、深いモデルの学習が安定します。
 
----
 
 ## 6. 勾配クリッピング
 
@@ -277,7 +272,6 @@ RNN や Transformer では、系列が長いほど勾配が累積され、爆発
 
 $\|\nabla L\|$ の分布が重いテール（外れ値が大きい）場合、クリッピングは更新の分散を抑制し、学習を安定化します。
 
----
 
 ## 7. 学習率スケジュール
 
@@ -305,8 +299,6 @@ $$
 
 学習率が大きいと損失関数の広域的な形状を探索でき、小さいと局所解に収束します。ウォームアップ + 減衰は、このトレードオフを時間軸で制御する戦略です。
 
----
-
 ## 8. 正則化
 
 ### 8.1 L2 正則化（重み減衰）
@@ -329,7 +321,7 @@ $$
 \boldsymbol{\theta} \leftarrow \boldsymbol{\theta} - \eta (\nabla L + \lambda \boldsymbol{\theta}) = (1 - \eta\lambda)\boldsymbol{\theta} - \eta \nabla L
 $$
 
-$(1 - \eta\lambda)$ の項でパラメータが毎ステップ小さくなるため、**重み減衰（Weight Decay）**と呼ばれます。
+$(1 - \eta\lambda)$ の項でパラメータが毎ステップ小さくなるため、**重み減衰（Weight Decay）** と呼ばれます。
 
 ### 8.2 AdamW
 
@@ -357,8 +349,6 @@ $$
 
 Dropout は共適応（co-adaptation）を防ぎ、個々のニューロンが独立に意味のある特徴を学習することを促します。
 
----
-
 ## 9. Transformer における正規化の全体像
 
 ### 9.1 Pre-LN Transformer の構造
@@ -385,7 +375,6 @@ $$
 
 $\mathrm{Var}[v_{j,i}] = 1$ と仮定すると、$\sum_j \alpha_j = 1$、$\sum_j \alpha_j^2 \leq 1$ より、$\mathrm{Var}[y_i] \leq 1$ 程度に抑えられます。これが次の層への入力となり、値の爆発が防げます。
 
----
 
 ## 10. コードによる検証
 
@@ -523,7 +512,6 @@ print(f"クリッピング後のノルム: {grad_clipped.norm():.2f}")
 assert abs(grad_clipped.norm().item() - tau) < 1e-5
 ```
 
----
 
 ## 11. まとめ
 
@@ -538,7 +526,6 @@ assert abs(grad_clipped.norm().item() - tau) < 1e-5
 | L2正則化/AdamW | なし | 過学習抑制 | 広く使用 |
 | Dropout | なし | 共適応防止 | 学習時のみ |
 
----
 
 ## 演習問題
 
@@ -582,10 +569,7 @@ L2正則化付きの更新式 $\boldsymbol{\theta}_{t+1} = (1 - \eta\lambda)\bol
 
 Pre-LN と Post-LN の勾配流れを比較し、なぜ Pre-LN が深いモデルで優位かを数学的に説明せよ。具体的に、$L$ 層の Pre-LN Transformer で損失から入力までの勾配がどのように伝播するかを導出せよ。
 
----
-
-<details>
-<summary>解答を表示</summary>
+## 解答
 
 ### 問1
 
@@ -777,4 +761,3 @@ $$
 
 各因子に $I$ が含まれるため、Post-LN より勾配消失が抑制される。
 
-</details>

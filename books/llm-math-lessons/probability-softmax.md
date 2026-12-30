@@ -630,8 +630,7 @@ $\mathbf{z} = [2.0, 1.0, 0.5, 0.1, -0.3]$ に対して、$T = 0.1, 0.2, \ldots, 
 
 $\mathbf{z} = [2.0, 1.0, 0.1]$、正解ラベル $y = 0$ のとき、損失 $\mathcal{L} = -\log p_y$ の $\mathbf{z}$ に対する勾配 $\nabla_{\mathbf{z}} \mathcal{L}$ を計算せよ。ソフトマックスの勾配の式を用いて手計算し、数値微分で検証せよ。
 
-<details>
-<summary>解答を表示</summary>
+## 解答
 
 ### 問1
 
@@ -873,4 +872,3 @@ assert np.allclose(grad, grad_num, atol=1e-4)
 print("勾配の検証: OK")
 ```
 
-</details>
