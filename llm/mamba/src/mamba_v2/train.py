@@ -147,3 +147,66 @@ for epoch in range(num_epochs):
 # 最終モデル保存（任意）
 model.save_model("mamba_like_wikitext_final.pth")
 
+
+from transformers import AutoModelForCausalLM, AutoTokenizer, TrainingArguments
+from peft import LoraConfig, get_peft_model, TaskType
+from trl import SFTTrainer, SFTConfig
+from datasets import load_dataset
+
+# 1. モデル読み込み（370M推奨）
+model_id = "AntonV/mamba2-370m-hf"
+model = AutoModelForCausalLM.from_pretrained(
+    model_id,
+    torch_dtype=torch.float16,
+    device_map="auto",
+)
+tokenizer = AutoTokenizer.from_pretrained(model_id)
+
+# パディングトークンの設定（Mamba-2では必須）
+if tokenizer.pad_token is None:
+    tokenizer.pad_token = tokenizer.eos_token
+    model.config.pad_token_id = tokenizer.eos_token_id
+
+# 2. LoRA設定（Mamba-2向けターゲット）
+lora_config = LoRAConfig(
+    r=8,                          # T4では8が安全。メモリに余裕があれば16も可
+    lora_alpha=32,
+    lora_dropout=0.05,
+    target_modules=["x_proj", "in_proj", "out_proj", "embeddings"],  # Mamba-2特有
+    bias="none",
+    task_type=TaskType.CAUSAL_LM,
+)
+
+# 3. データセット（例：英語の引用データ）
+dataset = load_dataset("Abirate/english_quotes", split="train")
+
+# 4. 学習設定（T4最適化）
+training_args = SFTConfig(
+    output_dir="./mamba2-370m-lora",
+    dataset_text_field="quote",           # データセットのテキスト列名
+    num_train_epochs=3,
+    per_device_train_batch_size=2,        # T4では2が限界。1に下げる場合もある
+    gradient_accumulation_steps=8,        # 実効バッチサイズ16
+    learning_rate=2e-4,
+    warmup_ratio=0.03,
+    logging_steps=10,
+    save_strategy="epoch",
+    fp16=True,                            # T4はbf16非対応
+    gradient_checkpointing=True,          # メモリ節約必須
+    max_seq_length=512,                   # T4では512推奨。1024は厳しい
+)
+
+# 5. Trainer設定と学習
+trainer = SFTTrainer(
+    model=model,
+    args=training_args,
+    train_dataset=dataset,
+    peft_config=lora_config,
+    tokenizer=tokenizer,
+)
+
+trainer.train()
+
+# 6. LoRAアダプタの保存
+trainer.save_model("./mamba2-370m-lora-adapter")
+
