@@ -1,10 +1,10 @@
-
+---
 title: "LoRAとは？仕組みから学習・推論までをPythonで理解する"
 emoji: "🧠"
 type: "tech" # tech: 技術記事 / idea: アイデア記事
 topics: ["llm", "transformer", "attention", "lora"]
 published: true
-
+---
 
 ## はじめに
 
