@@ -180,3 +180,153 @@ x_proj ─────→ 「日本語文脈に応じて B, C, Δ を生成す�
 out_proj ───→ 「SSMの出力を日本語予測に使える形に整える」
 ```
 
+## 学習時のエラーと対応法
+
+いざ作ったコードを学習させるとエラーが出ました。
+他の読者様の助けとなるかと思いましたので、エラーとその原因・対処法をまとめます。
+
+### エラーと対処法の一覧
+
+今回悩まされたエラー達です。
+
+| エラー | 原因 | 対処法 |
+|--------|------|--------|
+| `mamba-ssm` のビルド失敗 | ColabのPyTorch/CUDAバージョンとプリビルドwheelが一致しない | PyTorchを元のバージョンに戻し、CUDA 13.0対応のwheelを使う |
+| `torchvision==2.10.0` が見つからない | torchvisionのバージョン番号はtorchと一致しない。torch 2.10.0に対応するのは `torchvision==0.25.0` | ダウングレード不要。元の `torch 2.14.1+cu130` を維持し、cu130用のmamba-ssm wheelを使う |
+| `ValueError: 'out_proj' is incompatible` | PEFT v5以降で、Mamba系モデルの `out_proj` と `conv1d` へのLoRA適用が禁止された（Fast Pathが `out_proj.forward()` をバイパスするため） | `target_modules` から `out_proj` を削除。`["x_proj", "in_proj", "embeddings"]` を使用 |
+| `TypeError: overwrite_output_dir` | `transformers` v5.0で `TrainingArguments` から `overwrite_output_dir` が削除された | 引数を削除。必要なら `shutil.rmtree()` で事前にディレクトリを削除 |
+| `TypeError: tokenizer` | `transformers` v5.0で `Trainer` の `tokenizer` 引数が `processing_class` に変更された | `tokenizer=tokenizer` → `processing_class=tokenizer` に書き換える |
+| `FutureWarning: gradient_checkpointing` | `transformers` v5.0で `gradient_checkpointing` が `activation_checkpointing` に変更された | `gradient_checkpointing=True` → `activation_checkpointing=True` に書き換える |
+
+### 根底にある共通原因
+
+今回のエラーの多くは、**`transformers` v5.0（2026年1月リリース）以降でのAPI変更**に起因しています。Colabの最新環境では v5.x がインストールされるため、v4系向けの古いコード例ではエラーが発生します。主な変更点は以下の3つです。
+
+- `Trainer(tokenizer=...)` → `Trainer(processing_class=...)`
+- `TrainingArguments(gradient_checkpointing=...)` → `TrainingArguments(activation_checkpointing=...)`
+- `TrainingArguments(overwrite_output_dir=...)` → 削除
+
+また、`mamba-ssm` のインストール問題は**PyTorch/CUDA/Pythonのバージョン組み合わせとプリビルドwheelの互換性**が原因です。Colabの環境を活かし、CUDA 13.0対応のwheelを使うのが最も確実です。
+
+## 実験
+
+### 初期状態
+
+まずは重みをロード、学習前の状態で推論してみます。
+最終的に解かせる予定の問題です。
+
+初期状態の回答一覧は以下でした。
+思ったほど悪くないですね。
+3つ目は何なんでしょうか。。。
+
+```
+=== ファインチューニング前の日本語生成 ===
+[transformers] Ignoring clean_up_tokenization_spaces=True for BPE tokenizer GPTNeoXTokenizer. The clean_up_tokenization post-processing step is designed for WordPiece tokenizers and is destructive for BPE (it strips spaces before punctuation). Set clean_up_tokenization_spaces=False to suppress this warning, or set clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output=True to force cleanup anyway.
+
+入力: 人工知能とは
+出力: 人工知能とは？
+
+今年、人工知能（AI）の概要を掲載しました。そこで、
+
+入力: 日本の首都は
+出力: 日本の首都は、この瞬間で
+その首がこうだった。Russian:Чтобы увид
+
+入力: 東京は
+出力: 東京は2017年12月12日、西日本驚愕の「映画『アルカモーニング
+
+入力: 寿司は
+出力: 寿司は、ネットに送信したり、半年前にお店を訪れたりしている人が多く
+```
+
+### 学習
+
+ロスの推移は以下のようになりました。
+最終的な35%の損失減少は、370MモデルにLoRAを適用した小規模学習としては十分な改善幅と考えられます。
+
+![1798770497648](image/2_implement/1798770497648.png)
+
+学習後の結果です。
+うーん。。。
+見違えるほど良くなっているとは言いづらいですね(笑)
+学習データを絞った分、内部の十分な知識表現を取得できなかったのかもしれません。
+
+初期状態にあった、途中からロシア語を囀り始めたfailは無くなりました。
+
+```
+=== ファインチューニング後の日本語生成 ===
+
+入力: 人工知能とは
+出力: 人工知能とは、人の脳の活動を楽しく、自然に適応していくシステムである
+
+入力: 日本の首都は
+出力: 日本の首都は現在、マイツ・ドンナと共に開発されている。ハーヴィンは、最初
+
+入力: 東京は
+出力: 東京は、2015年8月26日に東京ニュース部への出産を発表した。東
+
+入力: 寿司は
+出力: 寿司は全長約5m、大きさは1mのシルフの束ねで造られている。寿�
+```
+
+## 考察
+今回結果を受けて、次試すべきことを考えてみます。
+
+### 1. epochを増やす
+
+損失はStep 310でまだ下がり続けており、1epochでは「天井」に到達していない可能性があります。
+
+| 設定 | 変更内容 | 期待効果 |
+|------|---------|---------|
+| `num_train_epochs=1` → `3` | epochを3倍 | 損失を2.0以下に。事実の再現性が向上 |
+| `learning_rate=2e-4` → `5e-5` | 学習率を1/4に | 幻覚を減らし、事実をより正確に記憶 |
+
+### 2. データを「事実密度の高い記事」に絞る
+
+Wiki40b全体ではなく、**日本・地理・歴史・文化に関する記事**だけを抽出します。
+
+```python
+# 「日本」「東京」「年」「月」などのキーワードを含む記事のみを使用
+keywords = ["日本", "東京", "都", "県", "市", "時代", "年", "月", "日"]
+```
+
+**効果**: 無関係な記事（生物・映画等）のノイズを減らし、「寿司は全長約5m」のようなドメイン混同を防ぎます。
+
+### 3. LoRAのrankを上げる
+
+今回パラメータのチューニングを行った分は小さすぎた可能性があります。
+T4限界まで広げるとどうでしょうか？
+
+| 設定 | 変更内容 | 期待効果 |
+|------|---------|---------|
+| `r=8` → `16` | rankを2倍 | より細かい事実関係を記憶可能に |
+
+T4のVRAM制限内で現実的な上限です。
+
+### 4. 埋め込み層を完全学習に加える
+
+```python
+modules_to_save=["embeddings"]  # LoRA＋埋め込み層の完全学習
+```
+
+**効果**: gpt2トークナイザーによる日本語のバラバラ分解を、モデル側で補正しやすくなります。
+
+### 5. データセットをQA形式に変更（次の段階）
+
+Wiki40bの生テキストではなく、**「質問＋回答」形式のデータセット**（例：`llm-book/aio`）を使うと、事実の引き出し精度が飛躍的に向上します。
+
+### 改善の見込み
+
+| 方策 | 実装難易度 | 幻覚低減 | 事実正確性向上 |
+|------|-----------|---------|-------------|
+| epoch=3 + lr下げ | 低 | △→○ | 中程度 |
+| データ絞り込み | 低 | ○ | 中程度 |
+| rank=16 | 低 | △ | やや向上 |
+| modules_to_save | 低 | △ | やや向上 |
+| QAデータセット | 中 | ◎ | 大幅向上 |
+
+個人的にepochよりはデータ絞りこみの上、表現力向上のためrankを挙げるでしょうか。
+epochだけなら、いつでもできること。
+そうでないことを検証する方が有意義ですしね。
+
+**結論**: まず「データ絞り込み + rank=16」の3つを同時に適用することで、**T4でも数時間で「幻覚半減・事実正確性向上」が期待できます**。370Mモデルの限界を超える本格的な改善には、780M以上のモデルサイズアップが最終的に必要です。
